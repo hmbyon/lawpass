@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ExamType, Question, Subject, WrongNote } from '@/lib/types'
 import { getPoolQuestions, getQuestions } from '@/lib/store'
 import { solvedCountOf, type SolvedMap } from '@/lib/solvedMerge'
+import { canonicalUnit } from '@/lib/units'
 
 /**
  * 진도표 — 과목·연도·단원별 풀이 현황.
@@ -70,7 +71,8 @@ export function computeProgress(
 
   const rowMap = new Map<string, ProgressRow & { subject: Subject }>()
   for (const q of questions) {
-    const unit = q.unit?.trim() || '(단원 미지정)'
+    // 가운뎃점 모양만 다른 같은 단원('미수론・공범론' / '미수론·공범론')이 따로 뜨지 않게 정식 표기로 맞춘다
+    const unit = canonicalUnit(q.subject, q.unit) ?? (q.unit?.trim() || '(단원 미지정)')
     const key = `${q.subject}|${q.examType}|${q.year}|${unit}`
     // rounds 는 Infinity 에서 시작해 문제마다 낮은 쪽으로 깎인다. 안 푼 문제는 0 이라
     // 그것 하나로 이 묶음 전체가 0회독이 된다
