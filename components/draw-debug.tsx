@@ -73,8 +73,11 @@ export function DrawDebug() {
     const plainEvents = ['touchcancel', 'selectstart', 'contextmenu', 'dragstart', 'gesturestart', 'dblclick']
     ptrEvents.forEach((n) => document.addEventListener(n, ptr, true))
     plainEvents.forEach((n) => document.addEventListener(n, plain, true))
+    const custom = (e: Event) => push(`★ ${String((e as CustomEvent).detail)}`)
+    window.addEventListener('lawpass:drawdbg', custom)
     document.addEventListener('selectionchange', sel)
     return () => {
+      window.removeEventListener('lawpass:drawdbg', custom)
       ptrEvents.forEach((n) => document.removeEventListener(n, ptr, true))
       plainEvents.forEach((n) => document.removeEventListener(n, plain, true))
       document.removeEventListener('selectionchange', sel)

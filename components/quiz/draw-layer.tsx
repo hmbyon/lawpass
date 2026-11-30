@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { hitsStroke } from '@/lib/strokeHit'
 import { useStrokeHistory } from '@/components/quiz/use-stroke-history'
+import { drawDbg } from '@/lib/drawDebug'
 
 /**
  * 문제 위에 직접 그리는 필기 레이어.
@@ -172,6 +173,7 @@ export function DrawLayer({ board, questionId, className, children, keepHint, ..
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, size.w, size.h)
+    drawDbg(`임시 다시그리기 저장획 ${strokes.length}개${live.current ? ' +긋는중' : ''}`)
     for (const s of strokes) paintStroke(ctx, s)
     // 이어 긋는 손이 앞 획의 저장보다 먼저 닿으면, 다시 그리는 이 자리가 지금 긋고 있는 획을 지워 버린다
     if (live.current) paintStroke(ctx, live.current)
@@ -230,6 +232,7 @@ export function DrawLayer({ board, questionId, className, children, keepHint, ..
     const s = live.current
     live.current = null
     if (!s) return
+    drawDbg(`임시 저장 점 ${s.points.length}개`)
     board.setByQuestion((m) => ({ ...m, [questionId]: [...(m[questionId] ?? []), s] }))
   }, [board, questionId])
 

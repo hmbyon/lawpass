@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DrawingStroke } from '@/lib/types'
 import { useStrokeHistory } from '@/components/quiz/use-stroke-history'
+import { drawDbg } from '@/lib/drawDebug'
 import { getQuestionDrawing, saveQuestionDrawing } from '@/lib/store'
 import { hitsStroke } from '@/lib/strokeHit'
 
@@ -336,7 +337,10 @@ export function DrawingPad({
     live.current = null
     lastPx.current = null
     activePointer.current = null
-    if (s) setStrokes((prev) => [...prev, s])
+    if (s) {
+      drawDbg(`패널 저장 점 ${s.points.length / 2}개`)
+      setStrokes((prev) => [...prev, s])
+    }
   }, [])
 
   useEffect(() => {
@@ -362,6 +366,7 @@ export function DrawingPad({
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, width, height)
+    drawDbg(`패널 다시그리기 저장획 ${strokes.length}개${live.current ? ' +긋는중' : ''}`)
     for (const s of strokes) paintStroke(ctx, s, width)
     // 긋는 중에 다시 그려지면(창 폭이 바뀌거나 저장된 획이 갱신될 때) 아직 배열에 안 들어간
     // 획이 통째로 사라져 보인다 — 긋던 획도 함께 그린다
