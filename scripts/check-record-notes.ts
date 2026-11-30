@@ -305,11 +305,22 @@ assert.deepEqual([paragraphPadding({ ind: 1.5 }), paragraphPadding({ ind: 2.5, h
 assert.deepEqual([1, 2, 4, 5, 0, undefined, 'x', 1.5].map((fl) => paragraphFirstLineEm({ fl })), [1, 2, 4, 0, 0, 0, 0, 0])
 
 // 제목 끝 회차 꼬리표
-assert.deepEqual(splitTitleTag('[2] 집행정지신청서 (5회 변시)'), { text: '[2] 집행정지신청서', tag: '5회 변시' })
-assert.deepEqual(splitTitleTag('[3] 소장 (12회 모의) '), { text: '[3] 소장', tag: '12회 모의' })
-assert.deepEqual(splitTitleTag('[1] 행정소송 소장'), { text: '[1] 행정소송 소장', tag: null })
-assert.deepEqual(splitTitleTag('(변시 기출)'), { text: '(변시 기출)', tag: null })
-assert.deepEqual(splitTitleTag('[4] 답변서 (5회 변시) 보충'), { text: '[4] 답변서 (5회 변시) 보충', tag: null }, '맨 끝이 아니면 떼지 않는다')
+assert.deepEqual(splitTitleTag('[2] 집행정지신청서 (5회 변시)'), { text: '[2] 집행정지신청서', tag: '5회 변시', tags: ['5회 변시'] })
+assert.deepEqual(splitTitleTag('[3] 소장 (12회 모의) '), { text: '[3] 소장', tag: '12회 모의', tags: ['12회 모의'] })
+assert.deepEqual(splitTitleTag('[1] 행정소송 소장'), { text: '[1] 행정소송 소장', tag: null, tags: [] })
+assert.deepEqual(splitTitleTag('(변시 기출)'), { text: '(변시 기출)', tag: null, tags: [] })
+assert.deepEqual(splitTitleTag('[4] 답변서 (5회 변시) 보충'), { text: '[4] 답변서 (5회 변시) 보충', tag: null, tags: [] }, '맨 끝이 아니면 떼지 않는다')
+assert.deepEqual(splitTitleTag('[1] 위헌법률심판제청신청서 (14회, 7회, 6회 변시)').tags, ['14회, 7회, 6회 변시'])
+assert.deepEqual(
+  splitTitleTag('[2] 위헌심사형 헌법소원심판청구서 (헌법재판소법 68조 2항) (12회, 10회, 8회, 4회, 3회 변시 / 26.10모)'),
+  { text: '[2] 위헌심사형 헌법소원심판청구서 (헌법재판소법 68조 2항)', tag: '12회, 10회, 8회, 4회, 3회 변시', tags: ['12회, 10회, 8회, 4회, 3회 변시', '26.10모'] },
+  '중간 괄호는 남기고 끝 회차 괄호만'
+)
+assert.deepEqual(
+  splitTitleTag('[3] 권리구제형 헌법소원심판청구서 (헌법재판소법 68조 1항) (15회, 13회, 11회, 9회, 5회, 2회 변시 / 26.6모, 26.8모)').tags,
+  ['15회, 13회, 11회, 9회, 5회, 2회 변시', '26.6모, 26.8모']
+)
+assert.deepEqual(splitTitleTag('[0] 헌법소원 (헌법재판소법 68조 1항)').tags, [], '회차 괄호가 아니면 뱃지 없음')
 
 // 목차 번호 문단
 const para = (h: string, extra: object = {}) => ({ t: 'p', h, ...extra }) as NoteBlock

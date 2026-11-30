@@ -231,8 +231,8 @@ export function NotesViewer() {
             const open = openId === it.id
             const toggle = () => setOpenId(open ? null : it.id)
             const picked = examPick[it.id]
-            // 제목 끝 "(5회 변시)" 는 떼어 제목 옆 스티커로 (표시 전용)
-            const { text: titleText, tag: titleTag } = splitTitleTag(it.title)
+            // 제목 끝 회차 괄호 "(14회, 7회 변시 / 26.10모)" 는 떼어 제목 옆 스티커들로 (표시 전용)
+            const { text: titleText, tags: titleTags } = splitTitleTag(it.title)
             // 기출 항목의 회차 칩: 누르면 펼치고 그 회차 소항목만, 다시 누르면 해제(전체)
             const pickExam = (k: string) => {
               setOpenId(it.id)
@@ -250,11 +250,11 @@ export function NotesViewer() {
                   <button type="button" aria-expanded={open} onClick={toggle} className="text-left text-sm font-medium text-foreground mr-1">
                     <span className="note-title">{titleText}</span>
                   </button>
-                  {titleTag && (
-                    <span className="px-3 py-1 rounded-full text-xs font-medium border bg-muted text-muted-foreground border-border">
-                      {titleTag}
+                  {titleTags.map((t) => (
+                    <span key={t} className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-muted text-muted-foreground border-border">
+                      {t}
                     </span>
-                  )}
+                  ))}
                   {examChipsOfItem(it).map((k) => (
                     <button key={k} type="button" aria-pressed={picked === k} onClick={() => pickExam(k)} className={chip(picked === k)}>
                       {k}

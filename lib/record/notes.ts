@@ -194,10 +194,20 @@ export function paragraphPadding(block: { ind?: unknown; hg?: unknown }): number
   return (clampIndent(block?.ind) + (block?.hg === 1 ? 1 : 0)) * 1.25
 }
 
-/** 제목 끝 회차 꼬리표 "(5회 변시)" 를 떼어 낸다. 없으면 제목 그대로, tag null */
-export function splitTitleTag(title: string): { text: string; tag: string | null } {
-  const m = /\s*\((\d+회\s*(?:변시|모의))\)\s*$/.exec(title ?? '')
-  return m ? { text: title.slice(0, m.index), tag: m[1] } : { text: title ?? '', tag: null }
+// 회차 조각: "13회 변시", "14회, 7회, 6회 변시", "26.6모, 26.8모"
+const ROUND = String.raw`(?:\d+회|\d+\.\d+모)`
+const ROUND_PIECE = String.raw`${ROUND}(?:\s*,\s*${ROUND})*(?:\s*(?:변시|모의))?`
+const ROUND_TAIL = new RegExp(String.raw`\s*\((${ROUND_PIECE}(?:\s*/\s*${ROUND_PIECE})*)\)\s*$`)
+
+/**
+ * 제목 맨 끝 회차 괄호 "(12회, 10회 변시 / 26.10모)" 를 떼어 " / " 로 나눈 뱃지들(tags)로. 중간 괄호는 제목에 남긴다.
+ * 없으면 제목 그대로, tag null·tags []. tag 는 첫 뱃지(예전 반환값 호환)
+ */
+export function splitTitleTag(title: string): { text: string; tag: string | null; tags: string[] } {
+  const m = ROUND_TAIL.exec(title ?? '')
+  if (!m) return { text: title ?? '', tag: null, tags: [] }
+  const tags = m[1].split('/').map((t) => t.trim())
+  return { text: title.slice(0, m.index), tag: tags[0], tags }
 }
 
 /**
