@@ -132,6 +132,13 @@ export function DrawLayer({ board, questionId, className, children, keepHint, ..
   const [noticeOpen, setNoticeOpen] = useState(true)
   // 획 지우개로 문지르는 중인지. 이때는 새 획을 만들지 않는다
   const wiping = useRef(false)
+  // 지금 손놀림(획 긋기·문지르기)을 쥔 포인터. 아이패드에서 펜슬로 쓰는 동안 손바닥이 같은 캔버스에
+  // pointerdown 을 또 보내면 그리던 획이 갈아 끼워져 끊기거나 엉뚱한 자리로 끌려간다.
+  // 그래서 손놀림 하나는 그것을 시작한 포인터만 이어 간다 (저장되는 그림판 drawing-pad 와 같은 규칙)
+  const activePointer = useRef<number | null>(null)
+  const activeType = useRef('')
+  // 이 화면에서 펜슬이 한 번이라도 닿았는지. 닿았다면 손가락·손바닥(touch)은 그리지 않는다
+  const penSeen = useRef(false)
 
   const strokes = board.byQuestion[questionId] ?? EMPTY
 
@@ -166,7 +173,30 @@ export function DrawLayer({ board, questionId, className, children, keepHint, ..
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, size.w, size.h)
     for (const s of strokes) paintStroke(ctx, s)
+    // 이어 긋는 손이 앞 획의 저장보다 먼저 닿으면, 다시 그리는 이 자리가 지금 긋고 있는 획을 지워 버린다
+    if (live.current) paintStroke(ctx, live.current)
   }, [size, strokes])
+
+  // 그리기 모드에서는 이 영역 안에서 글자 선택이 시작되지 않게 한다. 캔버스의 touch-none 은
+  // 스크롤만 막을 뿐, 아이패드에서 이어 긋는 손이 옆 글자에 길게 누르기 선택을 거는 것은 못 막는다
+  useEffect(() => {
+    if (!board.enabled) return
+    const inside = (n: Node | null) => !!n && !!boxRef.current?.contains(n)
+    const block = (e: Event) => {
+      if (inside(e.target as Node | null)) e.preventDefault()
+    }
+    const clear = () => {
+      const sel = window.getSelection()
+      if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return
+      if (inside(sel.anchorNode) || inside(sel.focusNode)) sel.removeAllRanges()
+    }
+    document.addEventListener('selectstart', block)
+    document.addEventListener('selectionchange', clear)
+    return () => {
+      document.removeEventListener('selectstart', block)
+      document.removeEventListener('selectionchange', clear)
+    }
+  }, [board.enabled])
 
   /**
    * 그 자리에 걸린 획을 배열에서 뺀다.
@@ -193,13 +223,49 @@ export function DrawLayer({ board, questionId, className, children, keepHint, ..
     return { x: e.clientX - r.left, y: e.clientY - r.top }
   }
 
+  /** 그리던 획을 배열에 넣고 손을 뗀 상태로 돌린다 */
+  const commitLive = useCallback(() => {
+    wiping.current = false
+    activePointer.current = null
+    const s = live.current
+    live.current = null
+    if (!s) return
+    board.setByQuestion((m) => ({ ...m, [questionId]: [...(m[questionId] ?? []), s] }))
+  }, [board, questionId])
+
   const down = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (!board.enabled) return
       // 마우스·터치·펜을 한 갈래로 받는다. 장치마다 다른 API 를 쓰지 않는 이유다
       e.preventDefault()
+      // 앞서 잡힌 글자 선택이 남아 있으면 이어 긋는 손이 그 선택을 끌고 간다
+      window.getSelection()?.removeAllRanges()
+      if (e.pointerType === 'pen') penSeen.current = true
+      // 펜슬을 쓰는 중이면 손가락·손바닥은 그리지 않는다. 손바닥이 획을 쥐면 펜슬이 무시된다
+      if (e.pointerType === 'touch' && penSeen.current) return
+      const active = activePointer.current
+      if (active !== null && active !== e.pointerId) {
+        if (e.pointerType === 'pen' && activeType.current === 'touch') {
+          // 손바닥이 먼저 획을 쥐고 있는데 펜슬이 닿았다: 손바닥 획을 버리고 펜슬이 넘겨받는다
+          e.currentTarget.releasePointerCapture?.(active)
+          wiping.current = false
+          live.current = null
+          activePointer.current = null
+          board.setByQuestion((m) => ({ ...m }))
+        } else {
+          const held =
+            typeof e.currentTarget.hasPointerCapture === 'function' ? e.currentTarget.hasPointerCapture(active) : false
+          // 앞 포인터가 아직 캔버스를 붙들고 있다 = 긋는 중이다. 두 번째 손가락·손바닥이 가로채지 못하게 한다
+          if (held) return
+          // 붙들고 있지 않다 = 그 포인터의 pointerup 을 못 받았다(아이패드에서 실제로 생긴다).
+          // 그리던 획을 잃지 않게 마감하고 새로 시작한다
+          commitLive()
+        }
+      }
       e.currentTarget.setPointerCapture?.(e.pointerId)
       const p = at(e)
+      activePointer.current = e.pointerId
+      activeType.current = e.pointerType
       if (board.tool === 'strokeEraser') {
         wiping.current = true
         wipeAt(p)
@@ -209,45 +275,58 @@ export function DrawLayer({ board, questionId, className, children, keepHint, ..
       const ctx = canvasRef.current?.getContext('2d')
       if (ctx) paintStroke(ctx, live.current)
     },
-    [board.enabled, board.tool, wipeAt]
+    [board, wipeAt, commitLive]
   )
 
-  const move = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (wiping.current) {
-      e.preventDefault()
-      wipeAt(at(e))
-      return
-    }
-    const s = live.current
-    if (!s) return
-    e.preventDefault()
-    const p = at(e)
-    const prev = s.points[s.points.length - 1]
-    s.points.push(p)
-    const ctx = canvasRef.current?.getContext('2d')
-    if (ctx) paintSegment(ctx, prev, p, s.erase)
-  }, [wipeAt])
-
-  const up = useCallback(
+  const move = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
+      // 이 손놀림을 시작한 포인터만 따라간다 (손바닥이 획을 끌고 가거나 그 자리의 획을 지우지 않게)
+      if (activePointer.current !== e.pointerId) return
       if (wiping.current) {
-        wiping.current = false
-        e.currentTarget.releasePointerCapture?.(e.pointerId)
+        e.preventDefault()
+        wipeAt(at(e))
         return
       }
       const s = live.current
       if (!s) return
-      live.current = null
-      e.currentTarget.releasePointerCapture?.(e.pointerId)
-      board.setByQuestion((m) => ({ ...m, [questionId]: [...(m[questionId] ?? []), s] }))
+      e.preventDefault()
+      // 펜슬은 화면 갱신 주기보다 촘촘해 이벤트 하나에 사이의 점들이 묶여 온다(coalesced).
+      // 꺼내 써야 빠르게 쓸 때 획이 각지거나 끊기지 않는다
+      const native = e.nativeEvent
+      const samples: PointerEvent[] =
+        typeof native.getCoalescedEvents === 'function' && native.getCoalescedEvents().length > 0
+          ? native.getCoalescedEvents()
+          : [native]
+      const r = e.currentTarget.getBoundingClientRect()
+      const ctx = canvasRef.current?.getContext('2d')
+      for (const ev of samples) {
+        const p = { x: ev.clientX - r.left, y: ev.clientY - r.top }
+        const prev = s.points[s.points.length - 1]
+        s.points.push(p)
+        if (ctx) paintSegment(ctx, prev, p, s.erase)
+      }
     },
-    [board, questionId]
+    [wipeAt]
+  )
+
+  const up = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      // 무시한 손바닥의 pointerup 으로는 긋던 획이나 문지르기를 끝내지 않는다
+      if (activePointer.current !== e.pointerId) return
+      e.currentTarget.releasePointerCapture?.(e.pointerId)
+      commitLive()
+    },
+    [commitLive]
   )
 
   const hasDrawing = strokes.length > 0
 
   return (
-    <div ref={boxRef} className={`relative ${className ?? ''}`} {...handlers}>
+    <div
+      ref={boxRef}
+      className={`relative ${board.enabled ? 'select-none [-webkit-touch-callout:none]' : ''} ${className ?? ''}`}
+      {...handlers}
+    >
       {children}
 
       {/*
@@ -264,6 +343,8 @@ export function DrawLayer({ board, questionId, className, children, keepHint, ..
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
+        onContextMenu={(e) => board.enabled && e.preventDefault()}
+        onDragStart={(e) => e.preventDefault()}
       />
 
       {/* 화면 아래에 붙어 따라다닌다. 긴 지문에서도 손이 닿는 자리에 있어야 한다 */}
