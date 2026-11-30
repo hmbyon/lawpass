@@ -26,6 +26,7 @@ import { OnboardingModal } from '@/components/onboarding-modal'
 import { getStudyKind, setStudyKind, type StudyKind } from '@/lib/studyKind'
 import { CaseStudyShell } from '@/components/case-study/case-study-shell'
 import { RecordShell } from '@/components/record/record-shell'
+import { DrawDebug } from '@/components/draw-debug'
 import type { CaseOpenRequest } from '@/components/case-study/case-study-browse'
 import { fetchCaseIndex } from '@/lib/firebaseServices/caseStudy'
 import type { CaseIndex } from '@/lib/caseStudy/types'
@@ -421,6 +422,7 @@ export function AppShell({ user }: Props) {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
+      <DrawDebug />
       <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-sm border-b border-border">
         <div className="max-w-3xl mx-auto px-4 py-2 sm:py-0 sm:h-14 flex items-center justify-between gap-2">
           <div className={`flex items-center gap-2 ${compactHeader ? 'max-sm:gap-1' : ''}`}>
