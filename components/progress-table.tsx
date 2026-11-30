@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ExamType, Question, Subject, WrongNote } from '@/lib/types'
 import { getPoolQuestions, getQuestions } from '@/lib/store'
 import { solvedCountOf, type SolvedMap } from '@/lib/solvedMerge'
@@ -149,10 +149,73 @@ const PROGRESS_VIEW_OPTIONS: { id: ProgressViewMode; label: string }[] = [
   { id: 'all', label: '전체목록' },
 ]
 
-export function ProgressTable({ progress }: { progress: Record<string, ProgressRow[]> }) {
+
+/**
+ * 진도표 범위 — 시험 구분별로 '최근 N개년'만 세게 한다.
+ *
+ * 전체 문제집이 아니라 "변시 3개년 + 모의 1개년"처럼 회독을 돌리는 범위만 보고 싶을 때 쓴다.
+ * 개년은 올라와 있는 연도 중 최신부터 센다(과목별로 따로). 'all' 은 제한 없음, 0 은 그 구분을 뺀다.
+ * 범위는 이 기기의 localStorage 에만 둔다 — 보기 설정일 뿐 풀이 기록은 건드리지 않는다
+ */
+type ScopeYears = number | 'all'
+interface ProgressScope {
+  변호사시험: ScopeYears
+  모의고사: ScopeYears
+}
+const DEFAULT_SCOPE: ProgressScope = { 변호사시험: 'all', 모의고사: 'all' }
+const SCOPE_STORAGE_KEY = 'lawpass:progress-scope'
+const SCOPE_CHOICES: ScopeYears[] = ['all', 1, 2, 3, 4, 5, 0]
+const scopeChoiceLabel = (v: ScopeYears) => (v === 'all' ? '전체' : v === 0 ? '제외' : `최근 ${v}개년`)
+
+function readScope(): ProgressScope {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SCOPE_STORAGE_KEY) ?? 'null')
+    const ok = (v: unknown): v is ScopeYears => v === 'all' || (typeof v === 'number' && Number.isInteger(v) && v >= 0)
+    if (raw && ok(raw.변호사시험) && ok(raw.모의고사)) return { 변호사시험: raw.변호사시험, 모의고사: raw.모의고사 }
+  } catch {
+    // 저장값이 깨졌으면 기본값(전체)으로
+  }
+  return DEFAULT_SCOPE
+}
+
+/** 과목 하나의 행에서 범위 밖 연도를 걷어낸다 */
+function applyScope(rows: ProgressRow[], scope: ProgressScope): ProgressRow[] {
+  const keep = new Set<string>()
+  for (const examType of ['변호사시험', '모의고사'] as const) {
+    const limit = scope[examType]
+    const years = Array.from(new Set(rows.filter((r) => r.examType === examType).map((r) => r.year))).sort((a, b) => b - a)
+    for (const y of limit === 'all' ? years : years.slice(0, limit)) keep.add(`${examType}|${y}`)
+  }
+  return rows.filter((r) => keep.has(`${r.examType}|${r.year}`))
+}
+
+export function ProgressTable({ progress: allProgress }: { progress: Record<string, ProgressRow[]> }) {
   const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(new Set())
   const [expandedYears, setExpandedYears] = useState<Set<string>>(new Set())
   const [progressView, setProgressView] = useState<ProgressViewMode>('all')
+  const [scope, setScope] = useState<ProgressScope>(DEFAULT_SCOPE)
+  // localStorage 는 서버 렌더에 없으므로 마운트 뒤에 읽는다
+  useEffect(() => setScope(readScope()), [])
+
+  function changeScope(examType: keyof ProgressScope, value: ScopeYears) {
+    const next = { ...scope, [examType]: value }
+    setScope(next)
+    try {
+      localStorage.setItem(SCOPE_STORAGE_KEY, JSON.stringify(next))
+    } catch {
+      // 저장 실패는 무시 — 이번 화면에서만 적용된다
+    }
+  }
+
+  const progress = useMemo(() => {
+    const out: Record<string, ProgressRow[]> = {}
+    for (const s of Object.keys(allProgress)) {
+      const rows = applyScope(allProgress[s], scope)
+      if (rows.length) out[s] = rows
+    }
+    return out
+  }, [allProgress, scope])
+  const scoped = scope.변호사시험 !== 'all' || scope.모의고사 !== 'all'
 
   function toggleSubjectExpand(s: string) {
     setExpandedSubjects((prev) => {
@@ -172,7 +235,7 @@ export function ProgressTable({ progress }: { progress: Record<string, ProgressR
     })
   }
 
-  if (Object.keys(progress).length === 0) return null
+  if (Object.keys(allProgress).length === 0) return null
 
   return (
       <div className="bg-card border border-border rounded-xl p-4 space-y-3">
@@ -194,6 +257,29 @@ export function ProgressTable({ progress }: { progress: Record<string, ProgressR
             ))}
           </div>
         </div>
+        <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
+          <span>범위</span>
+          {(['변호사시험', '모의고사'] as const).map((examType) => (
+            <label key={examType} className="flex items-center gap-1">
+              {examType === '변호사시험' ? '변시' : '모의'}
+              <select
+                value={String(scope[examType])}
+                onChange={(e) => changeScope(examType, e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                className="bg-muted border border-border rounded-md px-1.5 py-1 text-xs text-foreground"
+              >
+                {SCOPE_CHOICES.map((c) => (
+                  <option key={String(c)} value={String(c)}>
+                    {scopeChoiceLabel(c)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          {scoped && <span>· 이 범위 기준으로만 셉니다 (이 기기에 저장)</span>}
+        </div>
+        {Object.keys(progress).length === 0 && (
+          <p className="text-xs text-muted-foreground">고른 범위에 해당하는 문제가 없어요.</p>
+        )}
         <div className="space-y-2">
           {[
             ...SUBJECTS.filter((s) => progress[s]?.length),
