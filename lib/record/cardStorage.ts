@@ -10,9 +10,9 @@
 import { decodeRows, encodeRows } from './noteStorage'
 import type { NoteCell, NoteExam } from './notes'
 
-// 색인 문서 없이 이 여섯을 읽는다. 아직 안 올린 묶음은 건너뛴다
+// 색인 문서 없이 이 일곱을 읽는다. 아직 안 올린 묶음은 건너뛴다
 export const RECORD_CARD_DOC_IDS = [
-  '카드-민사-변시', '카드-민사-모의', '카드-형사-변시', '카드-형사-모의', '카드-공법-변시', '카드-공법-모의',
+  '카드-민사-변시', '카드-민사-모의', '카드-형사-변시', '카드-형사-모의', '카드-공법-변시', '카드-공법-모의', '카드-공법-모의-2',
 ] as const
 
 export interface RecordCard {

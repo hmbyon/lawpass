@@ -135,7 +135,7 @@ assert.equal(filterCards(merged, { kinds: [], exams: [], wrongOnly: false }, r).
 assert.deepEqual(ids(filterCards(merged, { subjects: ['민사'], kinds: [], exams: [], wrongOnly: true }, r)), ['b2-1', 'm26.6-1'], '민사 결과는 그대로 남는다')
 assert.deepEqual(drillStats(filterCards(merged, { subjects: ['형사'], kinds: [], exams: [], wrongOnly: false }, r), r), { o: 0, h: 0, x: 0, none: 2 }, '과목별 현황')
 assert.deepEqual(examChipsOfCards(filterCards(merged, { subjects: ['형사'], kinds: [], exams: [], wrongOnly: false }, r), []), ['변시 15', '모의 24.6'], '과목별 회차 칩')
-assert.equal(RECORD_CARD_DOC_IDS.length, 6)
+assert.equal(RECORD_CARD_DOC_IDS.length, 7)
 
 // ── 시작 화면 필터 (사례형 CBT 와 같은 규칙) ─────────────────────
 const cbt = cardsWithSubject([
