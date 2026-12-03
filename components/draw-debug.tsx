@@ -25,6 +25,9 @@ export function DrawDebug() {
   const buf = useRef<string[]>([])
   const t0 = useRef(0)
   const moves = useRef(new Map<number, number>())
+  // 합계: 펜 pointerdown / 펜 pointerup / touchstart(스타일러스) / touchend / 저장된 획
+  const tally = useRef({ pd: 0, pu: 0, ts: 0, te: 0, saved: 0 })
+  const [, force] = useState(0)
   const flushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
@@ -57,6 +60,11 @@ export function DrawDebug() {
         moves.current.set(p.pointerId, (moves.current.get(p.pointerId) ?? 0) + 1)
         return
       }
+      if (p.pointerType === 'pen') {
+        if (e.type === 'pointerdown') tally.current.pd++
+        if (e.type === 'pointerup') tally.current.pu++
+        force((v) => v + 1)
+      }
       const n = moves.current.get(p.pointerId)
       if (n && (e.type === 'pointerup' || e.type === 'pointercancel')) {
         push(`  (move ×${n})`)
@@ -73,11 +81,30 @@ export function DrawDebug() {
     const plainEvents = ['touchcancel', 'selectstart', 'contextmenu', 'dragstart', 'gesturestart', 'dblclick']
     ptrEvents.forEach((n) => document.addEventListener(n, ptr, true))
     plainEvents.forEach((n) => document.addEventListener(n, plain, true))
-    const custom = (e: Event) => push(`★ ${String((e as CustomEvent).detail)}`)
+    const custom = (e: Event) => {
+      const d = String((e as CustomEvent).detail)
+      if (d.includes('저장 점')) {
+        tally.current.saved++
+        force((v) => v + 1)
+      }
+      push(`★ ${d}`)
+    }
+    const touch = (e: Event) => {
+      const te = e as TouchEvent
+      const stylus = Array.from(te.changedTouches).some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus')
+      if (!stylus) return
+      if (e.type === 'touchstart') tally.current.ts++
+      else tally.current.te++
+      force((v) => v + 1)
+    }
+    document.addEventListener('touchstart', touch, true)
+    document.addEventListener('touchend', touch, true)
     window.addEventListener('lawpass:drawdbg', custom)
     document.addEventListener('selectionchange', sel)
     return () => {
       window.removeEventListener('lawpass:drawdbg', custom)
+      document.removeEventListener('touchstart', touch, true)
+      document.removeEventListener('touchend', touch, true)
       ptrEvents.forEach((n) => document.removeEventListener(n, ptr, true))
       plainEvents.forEach((n) => document.removeEventListener(n, plain, true))
       document.removeEventListener('selectionchange', sel)
@@ -94,6 +121,7 @@ export function DrawDebug() {
           onClick={() => {
             buf.current = []
             t0.current = 0
+            tally.current = { pd: 0, pu: 0, ts: 0, te: 0, saved: 0 }
             setLines([])
           }}
           className="rounded bg-white/20 px-1.5 py-0.5"
@@ -111,6 +139,9 @@ export function DrawDebug() {
         >
           끄기
         </button>
+      </div>
+      <div className="mb-1 text-yellow-300">
+        펜 down {tally.current.pd} · up {tally.current.pu} · touchstart {tally.current.ts} · end {tally.current.te} · 저장 {tally.current.saved}
       </div>
       {lines.map((l, i) => (
         <div key={i} className="whitespace-pre">
