@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { hitsStroke } from '@/lib/strokeHit'
 import { useStrokeHistory } from '@/components/quiz/use-stroke-history'
 import { drawDbg } from '@/lib/drawDebug'
+import { useBlockTouchGestures } from '@/lib/blockTouchGestures'
 
 /**
  * 문제 위에 직접 그리는 필기 레이어.
@@ -125,6 +126,8 @@ interface Props {
 export function DrawLayer({ board, questionId, className, children, keepHint, ...handlers }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // 그리기 모드에서만: 사파리가 이어 쓰는 펜슬 터치를 글자 선택(두 번 탭) 제스처로 가져가는 것을 막는다
+  useBlockTouchGestures(canvasRef, board.enabled)
   // 그리는 중인 획. state 에 넣으면 점 하나마다 화면을 다시 그리게 된다
   const live = useRef<DrawStroke | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })

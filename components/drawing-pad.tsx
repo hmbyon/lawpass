@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DrawingStroke } from '@/lib/types'
 import { useStrokeHistory } from '@/components/quiz/use-stroke-history'
 import { drawDbg } from '@/lib/drawDebug'
+import { useBlockTouchGestures } from '@/lib/blockTouchGestures'
 import { getQuestionDrawing, saveQuestionDrawing } from '@/lib/store'
 import { hitsStroke } from '@/lib/strokeHit'
 
@@ -229,6 +230,8 @@ export function DrawingPad({
    */
   const boxRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // 사파리가 이어 쓰는 펜슬 터치를 글자 선택(두 번 탭) 제스처로 가져가는 것을 막는다
+  useBlockTouchGestures(canvasRef, true)
   // 그리는 중인 획. state 에 넣으면 점 하나마다 화면을 다시 그리게 된다
   const live = useRef<DrawingStroke | null>(null)
   // 솎아내기 기준이 되는, 마지막으로 받아들인 점 (화면 픽셀)
