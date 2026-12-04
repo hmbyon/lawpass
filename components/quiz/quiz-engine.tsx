@@ -1,14 +1,15 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import type { Question, QuestionStatus, WrongNote, CauseType } from '@/lib/types'
 import { analyzeWrongAnswer, mapWithConcurrency } from '@/lib/gemini'
-import { addWrongNote, addCorrectNote, addFlaggedCorrectNote, recordSolved, saveSession, clearSavedSession, getRiskLevel, getWrongNotes } from '@/lib/store'
+import { addWrongNote, addCorrectNote, addFlaggedCorrectNote, recordSolved, saveSession, clearSavedSession, getRiskLevel, getWrongNotes, getQuestionDrawing } from '@/lib/store'
 import { CauseBadge } from '@/components/cause-badge'
 import { StarRating } from '@/components/star-rating'
 import { PassageTable } from '@/components/passage-table'
 import { QuestionImages } from '@/components/question-images'
 import { DrawLayer, useDrawBoard } from '@/components/quiz/draw-layer'
+import { DrawingPad, useDockedPad } from '@/components/drawing-pad'
 import { SubItemList } from '@/components/quiz/sub-item-list'
 import { WrongNoteDetailModal } from '@/components/wrong-note-detail'
 import { getAppMode } from '@/lib/appMode'
@@ -358,6 +359,31 @@ export function QuizEngine({
   const isCurrentAnswered = item.userAnswer !== null
   const unansweredCount = items.filter((i) => i.userAnswer === null).length
 
+  // 문제별 그림판(저장되는 쪽). 선학습 미리보기(StudyBulkPreview)와 같은 방식으로 붙인다.
+  // 지문 위 임시 그리기(board)와는 별개 기능이다. CBT 는 시험 연습이라 붙이지 않는다
+  const padOn = mode === 'study'
+  const [padOpen, setPadOpen] = useState(false)
+  const [padSavedAt, setPadSavedAt] = useState(0)
+  const padDocked = useDockedPad()
+  // 붙박이 그림판의 폭과, 그 폭 때문에 문제 카드가 오른쪽에서 비켜 줘야 하는 폭.
+  // 그림판은 문제마다 새로 마운트되므로 폭은 여기서 쥐고 내려 준다 (미리보기와 같은 계산)
+  const [padDockW, setPadDockW] = useState<number | null>(null)
+  const [padReserve, setPadReserve] = useState(0)
+  const padShiftStyle: React.CSSProperties | undefined =
+    padOn && padDocked && padReserve > 0
+      ? ({
+          '--card-w': `max(15rem, min(42rem, 100vw - ${padReserve}px - 8px))`,
+          maxWidth: 'var(--card-w)',
+          marginLeft:
+            `calc(max(8px, min((100vw - var(--card-w)) / 2, 100vw - ${padReserve}px - var(--card-w))) - (100vw - 100%) / 2)`,
+        } as React.CSSProperties)
+      : undefined
+  const hasPadDrawing = useMemo(
+    () => padOn && (getQuestionDrawing(q.id)?.strokes.length ?? 0) > 0,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [padOn, q.id, padSavedAt]
+  )
+
   if (analyzing) {
     return (
       <div className="flex flex-col items-center justify-center py-20 space-y-4">
@@ -397,7 +423,7 @@ export function QuizEngine({
   const isTimeCritical = timeLeft !== null && timeLeft < 300
 
   return (
-    <div className="space-y-4 max-w-2xl mx-auto">
+    <div className="space-y-4 max-w-2xl mx-auto" style={padShiftStyle}>
       <div className="flex items-center justify-between bg-card border border-border rounded-xl px-4 py-2.5 text-sm">
         <span className="text-muted-foreground">
           {current + 1} / {questions.length}
@@ -420,6 +446,24 @@ export function QuizEngine({
       </div>
 
       <DrawLayer board={board} questionId={q.id} className="bg-card border border-border rounded-xl p-5 space-y-4">
+        {/* 넓은 화면에서는 그림판이 지문 옆에 늘 떠 있어 여는 버튼이 필요 없다. 좁으면 창으로 연다.
+            임시 그리기를 켜 둬도 눌리도록 캔버스 위(z-10)에 둔다 */}
+        {padOn && !padDocked && (
+          <div className="relative z-10 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setPadOpen(true)}
+              title="이 문제에 딸린 그림판 — 저장됩니다"
+              className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-all ${
+                hasPadDrawing
+                  ? 'bg-primary/15 text-primary border-primary/40'
+                  : 'bg-muted text-muted-foreground border-border hover:border-primary/40 hover:text-primary'
+              }`}
+            >
+              🎨 그림판{hasPadDrawing ? ' •' : ''}
+            </button>
+          </div>
+        )}
         <p className="text-sm leading-relaxed text-foreground whitespace-pre-wrap">{q.passage}</p>
         {/* 보기(ㄱㄴㄷ)가 지문과 따로 저장된 문제는 여기서 이어 붙인다 */}
         <SubItemList question={q} />
@@ -586,6 +630,23 @@ export function QuizEngine({
           </button>
         ))}
       </div>
+
+      {/* 붙박이 패널은 늘 떠 있어야 하므로 padOpen 과 무관하게 걸어 둔다. key 로 문제마다 새로 여는 것은
+          저장된 그림을 그때 불러오기 때문이다. 저장은 기기에 바로 되고 클라우드 올리기는 채점·나가기 때 한다
+          (여기서 동기화를 부르면 문제 푸는 도중 화면이 새로 그려질 수 있다) */}
+      {padOn && (
+        <DrawingPad
+          key={q.id}
+          questionId={q.id}
+          questionNo={q.no}
+          open={padOpen}
+          onClose={() => setPadOpen(false)}
+          onSaved={() => setPadSavedAt(Date.now())}
+          dockW={padDockW}
+          onDockWChange={setPadDockW}
+          onReserveChange={setPadReserve}
+        />
+      )}
     </div>
   )
 }
