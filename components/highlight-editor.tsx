@@ -291,7 +291,7 @@ export function HighlightEditor({ questionId, onChanged, className, children, lo
 
   function applyFromPopup(color: HighlightColor) {
     if (!popup) return
-    choosePenColor(color)
+    // 형광펜 색을 고른다고 펜(밑줄·원·괄호) 색이 따라 바뀌지 않는다. 펜 색은 색 고르개(PenColorPicker)로만 바꾼다
     const next = applyHighlightStyles(highlightsRef.current, {
       id: `h_${Date.now()}`,
       field: popup.field,
