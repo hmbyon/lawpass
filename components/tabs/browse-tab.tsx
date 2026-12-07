@@ -203,9 +203,15 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
         )}
         <UnitFilter filter={unitFilter} />
         {availableExamTypes.length > 0 && (
-          <FilterChips options={EXAM_TYPES} selected={examTypes} onChange={setExamTypes} available={availableExamTypes} />
+          <div className="pt-3 border-t border-border">
+            <FilterChips options={EXAM_TYPES} selected={examTypes} onChange={setExamTypes} available={availableExamTypes} />
+          </div>
         )}
-        {availableYears.length > 0 && <FilterChips options={availableYears} selected={years} onChange={setYears} />}
+        {availableYears.length > 0 && (
+          <div className="pt-3 border-t border-border">
+            <FilterChips options={availableYears} selected={years} onChange={setYears} />
+          </div>
+        )}
       </div>
 
       <p className="text-xs text-muted-foreground px-1">
