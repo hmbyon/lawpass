@@ -17,6 +17,7 @@ import { SettingsModal } from '@/components/settings-modal'
 import { AdminFeedbackModal } from '@/components/admin-feedback-modal'
 import { PdfTab } from '@/components/tabs/pdf-tab'
 import { DashboardTab } from '@/components/tabs/dashboard-tab'
+import { BrowseTab } from '@/components/tabs/browse-tab'
 import { CbtTab } from '@/components/tabs/cbt-tab'
 import { StudyTab } from '@/components/tabs/study-tab'
 import { WrongTab } from '@/components/tabs/wrong-tab'
@@ -31,7 +32,7 @@ import type { CaseOpenRequest } from '@/components/case-study/case-study-browse'
 import { fetchCaseIndex } from '@/lib/firebaseServices/caseStudy'
 import type { CaseIndex } from '@/lib/caseStudy/types'
 
-type Tab = 'pdf' | 'cbt' | 'study' | 'wrong' | 'memo'
+type Tab = 'pdf' | 'browse' | 'cbt' | 'study' | 'wrong' | 'memo'
 // 판례는 선택형 안의 탭이 아니라 문제유형(선택·사례·기록)과 별개인 화면이다. 헤더의 ⚖️ 버튼(모바일은 유형 알약 메뉴)으로 연다
 type View = 'study' | 'cases'
 
@@ -54,6 +55,7 @@ export function syncBadges(state: { syncing: boolean; syncError: string | null; 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   // 첫 탭은 관리자에게는 'PDF 분석', 일반 사용자에게는 '학습 현황'이다 (AppShell 에서 갈아 끼운다)
   { id: 'pdf', label: 'PDF 분석', icon: '📄' },
+  { id: 'browse', label: '문제·해설', icon: '📚' },
   { id: 'cbt', label: 'CBT 실전', icon: '⚡' },
   { id: 'study', label: '선학습', icon: '📖' },
   { id: 'wrong', label: '오답노트', icon: '📝' },
@@ -724,6 +726,7 @@ export function AppShell({ user }: Props) {
             문항에 붙은 poolId 가 그대로 따라가 오답노트·학습 세션 사본에도 출처가 남는다.
             선학습은 세션을 시작할 때 이 배열에서 고른 문항을 통째로 스냅샷으로 잡으므로,
             진행 중에 공유 문제집이 재발행돼도 그 세션의 문제 구성은 그대로다 */}
+        {tab === 'browse' && <BrowseTab key={syncedAt} questions={[...questions, ...poolQuestions, ...adminQuestions]} />}
         {tab === 'cbt' && <CbtTab key={syncedAt} questions={[...questions, ...poolQuestions, ...adminQuestions]} onDone={refreshAndSync} />}
         {tab === 'study' && <StudyTab key={syncedAt} questions={[...questions, ...poolQuestions, ...adminQuestions]} onDone={refreshAndSync} onSync={refreshAndSync} />}
         {tab === 'wrong' && <WrongTab key={syncedAt} notes={wrongNotes} onNotesChanged={refreshAndSync} />}
