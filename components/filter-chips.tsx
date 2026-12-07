@@ -14,6 +14,9 @@ interface FilterChipsProps<T extends string> {
   // 보통 토글 버튼처럼 "그 하나를 끄기"로 받아들여, 누른 것만 빠지고 나머지는 선택된 채
   // 남는 실제 선택으로 넘어간다 (필터 로직은 손대지 않는다)
   allImplied?: boolean
+  // 맨 앞에 '전체' 칩을 둔다. 아무것도 안 골랐을 때(=전체 표시) 이 칩만 켜져 있고,
+  // 누르면 고른 것을 모두 푼다. 다른 칩을 누르면 꺼진다. 기본은 꺼져 있어 다른 화면은 그대로다
+  withAll?: boolean
 }
 
 export function FilterChips<T extends string>({
@@ -24,6 +27,7 @@ export function FilterChips<T extends string>({
   available,
   centered = false,
   allImplied = false,
+  withAll = false,
 }: FilterChipsProps<T>) {
   function selectable(opt: T) {
     return !available || available.includes(opt)
@@ -51,6 +55,18 @@ export function FilterChips<T extends string>({
 
   return (
     <div className={`flex flex-wrap gap-2 ${centered ? 'justify-center' : ''}`}>
+      {withAll && (
+        <button
+          onClick={() => onChange([])}
+          className={`px-3 py-1 rounded-full text-xs font-medium transition-all border ${
+            selected.length === 0
+              ? 'bg-primary text-primary-foreground border-primary'
+              : 'bg-muted text-muted-foreground border-border hover:border-primary/50'
+          }`}
+        >
+          전체
+        </button>
+      )}
       {options.map((opt) => {
         const canSelect = selectable(opt)
         // 데이터가 없는 항목은 전체 포함 상태에서도 회색이다 — 결과에 아무것도 안 보태므로

@@ -57,7 +57,7 @@ export function useUnitFilter(notes: WrongNote[], subjects: string[]) {
   return { options, picked: effective, setPicked, match }
 }
 
-export function UnitFilter({ filter }: { filter: ReturnType<typeof useUnitFilter> }) {
+export function UnitFilter({ filter, withAll = false }: { filter: ReturnType<typeof useUnitFilter>; withAll?: boolean }) {
   const { options, picked, setPicked } = filter
   const rows = options.filter((o) => o.units.length > 0)
   if (rows.length === 0) return null
@@ -68,6 +68,7 @@ export function UnitFilter({ filter }: { filter: ReturnType<typeof useUnitFilter
         <div key={subject} className="space-y-1">
           <p className="text-[10px] text-muted-foreground font-medium">{subject}</p>
           <FilterChips
+            withAll={withAll}
             options={units}
             selected={units.filter((u) => picked.includes(keyOf(subject, u)))}
             onChange={(next) =>

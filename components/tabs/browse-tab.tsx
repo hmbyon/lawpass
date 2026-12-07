@@ -226,20 +226,20 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
       <div className="bg-card border border-border rounded-xl p-4 space-y-3">
         {isGeneral ? (
           availableSubjects.length > 0 && (
-            <FilterChips options={availableSubjects} selected={generalSubjects} onChange={setGeneralSubjects} />
+            <FilterChips withAll options={availableSubjects} selected={generalSubjects} onChange={setGeneralSubjects} />
           )
         ) : (
-          <FilterChips options={SUBJECTS} selected={subjects} onChange={setSubjects} />
+          <FilterChips withAll options={SUBJECTS} selected={subjects} onChange={setSubjects} />
         )}
-        <UnitFilter filter={unitFilter} />
+        <UnitFilter filter={unitFilter} withAll />
         {availableExamTypes.length > 0 && (
           <div className="pt-3 border-t border-border">
-            <FilterChips options={EXAM_TYPES} selected={examTypes} onChange={setExamTypes} available={availableExamTypes} />
+            <FilterChips withAll options={EXAM_TYPES} selected={examTypes} onChange={setExamTypes} available={availableExamTypes} />
           </div>
         )}
         {availableYears.length > 0 && (
           <div className="pt-3 border-t border-border">
-            <FilterChips options={availableYears} selected={years} onChange={setYears} />
+            <FilterChips withAll options={availableYears} selected={years} onChange={setYears} />
           </div>
         )}
       </div>
