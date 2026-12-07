@@ -16,6 +16,22 @@ interface FilterChipsProps<T extends string> {
   allImplied?: boolean
 }
 
+/** 칩 줄 머리 오른쪽에 두는 작은 바로가기 버튼(최근 N개년·전체). 선학습·CBT 필터와 같은 모양이다 */
+export function SmallPill({ onClick, active = false, children }: { onClick: () => void; active?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+        active
+          ? 'border-primary text-primary'
+          : 'border-border text-muted-foreground hover:text-foreground hover:border-primary/40'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
 export function FilterChips<T extends string>({
   options,
   selected,

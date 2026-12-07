@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { WrongNote } from '@/lib/types'
 import { SUBJECT_UNITS } from '@/lib/units'
-import { FilterChips } from '@/components/filter-chips'
+import { FilterChips, SmallPill } from '@/components/filter-chips'
 
 export const NO_UNIT = '단원 미지정'
 
@@ -71,7 +71,17 @@ export function UnitFilter({ filter, allImplied = false }: { filter: ReturnType<
         const selected = units.filter((u) => picked.includes(keyOf(subject, u)))
         return (
         <div key={subject} className="space-y-1">
-          <p className="text-[10px] text-muted-foreground font-medium">{subject}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] text-muted-foreground font-medium">{subject}</p>
+            {allImplied && (
+              <SmallPill
+                active={selected.length === 0 || selected.length === units.length}
+                onClick={() => setPicked(picked.filter((k) => !k.startsWith(`${subject}|`)))}
+              >
+                전체
+              </SmallPill>
+            )}
+          </div>
           <FilterChips
             allImplied={allImplied && selected.length === 0}
             options={units}

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ExamType, Question, Subject, WrongNote } from '@/lib/types'
-import { FilterChips } from '@/components/filter-chips'
+import { FilterChips, SmallPill } from '@/components/filter-chips'
 import { NoteQuestionView } from '@/components/note-question-view'
 import { UnitFilter, useUnitFilter, unitRank, NO_UNIT } from '@/components/note-unit-filter'
 import { getAppMode } from '@/lib/appMode'
@@ -284,7 +284,23 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
           </div>
         )}
         {availableYears.length > 0 && (
-          <div className="pt-3 border-t border-border">
+          <div className="pt-3 border-t border-border space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-muted-foreground">연도 (복수 선택)</label>
+              <div className="flex gap-1.5">
+                {[1, 3, 5].map((n) => (
+                  <SmallPill key={n} onClick={() => setYears(availableYears.slice(0, n))}>
+                    최근 {n}개년
+                  </SmallPill>
+                ))}
+                <SmallPill
+                  active={years.length === 0 || years.length === availableYears.length}
+                  onClick={() => setYears([])}
+                >
+                  전체
+                </SmallPill>
+              </div>
+            </div>
             <FilterChips options={availableYears} selected={years} onChange={setYears} allImplied={years.length === 0} />
           </div>
         )}
