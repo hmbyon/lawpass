@@ -505,7 +505,7 @@ function StudyBulkPreview({
       return !on
     })
   }
-  // 펜슬 제스처에 쓰는 색은 가장 최근에 팝업에서 고른 색. 처음에는 회색(밑줄·원·X 모두 고를 수 있는 색)이다
+  // 펜슬 제스처에 쓰는 색은 색 고르개에서 고른 색. 처음에는 회색(밑줄·원·X 모두 고를 수 있는 색)이다 — 형광펜 팝업의 색은 영향 주지 않는다
   const lastColorRef = useRef<HighlightColor>('gray')
   // 화면에 보이는 펜 색(고르개·임시 선). 실제로 칠할 때는 lastColorRef 를 읽는다 — 둘은 항상 같이 바꾼다
   const [penColor, setPenColor] = useState<HighlightColor>('gray')
@@ -695,7 +695,7 @@ function StudyBulkPreview({
       selectionTimerRef.current = null
     }
     const { field, start, end } = highlightPopup
-    choosePenColor(color)
+    // 형광펜 색을 고른다고 펜(밑줄·원·괄호) 색이 따라 바뀌지 않는다. 펜 색은 색 고르개(PenColorPicker)로만 바꾼다
     // 기존 하이라이트와 겹치는 구간은 경계에서 잘라 새 스타일을 더한다(둘 다 남는다). 같은 종류는 그대로 둔다
     const next = applyHighlightStyles(highlights, { id: `h_${Date.now()}`, field, start, end, color, styles: activeStyles })
     setHighlights(next)

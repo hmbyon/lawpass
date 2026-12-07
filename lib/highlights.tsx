@@ -63,23 +63,23 @@ export const HIGHLIGHT_CLASSES: Record<HighlightColor, string> = {
 // 한글처럼 내려긋는 획이 적은 글자 밑에서는 선이 글자와 한참 떨어져 보인다.
 // 그래서 기본은 배경 그라디언트로 2px 선을 그리고, 글자 상자 아래에서 0.08em 올려 붙인다.
 // 위치를 em 으로 둬서 지문(text-sm)과 선지 해설(text-xs)에서 모두 비슷하게 붙는다.
-// 선 위치(0.08em)·두께(2px)를 바꾸고 싶으면 아래 UL 한 곳만 고치면 된다.
+// 선 위치(0.08em)·두께(0.13em)를 바꾸고 싶으면 아래 UL 한 곳만 고치면 된다. 두께는 괄호·원·취소선·물결과 같은 0.13em 으로 맞춘다(글자 크기를 따라간다).
 //
 // 배경 그라디언트는 X표시(HIGHLIGHT_CROSS_CLASSES)와 같은 background-image 를 쓰므로 둘이 함께 켜지면
 // 한쪽이 가려진다. 그 조합에서는 예전 테두리 밑줄(HIGHLIGHT_UNDERLINE_BORDER_CLASSES)로 돌아간다.
 // text-decoration 을 안 쓰는 이유는 지우개 hover의 line-through/decoration과 충돌하고,
 // 취소선과 함께 켰을 때 같은 속성을 두고 다투기 때문이다
 // (Tailwind 는 소스에 글자 그대로 적힌 클래스만 만든다. 값을 변수로 끼워 넣으면 CSS 가 생기지 않는다)
-const UL = 'bg-no-repeat bg-[length:100%_2px] bg-[position:0_calc(100%_-_0.08em)]'
+const UL = 'bg-no-repeat bg-[length:100%_0.13em] bg-[position:0_calc(100%_-_0.08em)]'
 export const HIGHLIGHT_UNDERLINE_BORDER_CLASSES: Record<HighlightColor, string> = {
-  yellow: 'border-b-2 border-yellow-500 dark:border-yellow-400',
-  green: 'border-b-2 border-emerald-500 dark:border-emerald-400',
-  pink: 'border-b-2 border-pink-500 dark:border-pink-400',
-  blue: 'border-b-2 border-blue-500 dark:border-blue-400',
-  purple: 'border-b-2 border-purple-500 dark:border-purple-400',
-  orange: 'border-b-2 border-orange-500 dark:border-orange-400',
-  red: 'border-b-2 border-red-500 dark:border-red-400',
-  gray: 'border-b-2 border-gray-500 dark:border-gray-400',
+  yellow: 'border-b-[0.13em] border-yellow-500 dark:border-yellow-400',
+  green: 'border-b-[0.13em] border-emerald-500 dark:border-emerald-400',
+  pink: 'border-b-[0.13em] border-pink-500 dark:border-pink-400',
+  blue: 'border-b-[0.13em] border-blue-500 dark:border-blue-400',
+  purple: 'border-b-[0.13em] border-purple-500 dark:border-purple-400',
+  orange: 'border-b-[0.13em] border-orange-500 dark:border-orange-400',
+  red: 'border-b-[0.13em] border-red-500 dark:border-red-400',
+  gray: 'border-b-[0.13em] border-gray-500 dark:border-gray-400',
 }
 
 export const HIGHLIGHT_UNDERLINE_CLASSES: Record<HighlightColor, string> = {
@@ -111,27 +111,27 @@ export const HIGHLIGHT_WAVE_CLASSES: Record<HighlightColor, string> = {
 // 취소선: 밑줄과 달리 text-decoration 을 그대로 쓴다. 지우개 hover 가 line-through 를
 // 신호로 쓰고 있어 겹치는데, 그건 renderHighlighted 에서 이 스타일만 다른 신호로 바꾼다
 export const HIGHLIGHT_STRIKE_CLASSES: Record<HighlightColor, string> = {
-  yellow: 'line-through decoration-2 decoration-yellow-500 dark:decoration-yellow-400',
-  green: 'line-through decoration-2 decoration-emerald-500 dark:decoration-emerald-400',
-  pink: 'line-through decoration-2 decoration-pink-500 dark:decoration-pink-400',
-  blue: 'line-through decoration-2 decoration-blue-500 dark:decoration-blue-400',
-  purple: 'line-through decoration-2 decoration-purple-500 dark:decoration-purple-400',
-  orange: 'line-through decoration-2 decoration-orange-500 dark:decoration-orange-400',
-  red: 'line-through decoration-2 decoration-red-500 dark:decoration-red-400',
-  gray: 'line-through decoration-2 decoration-gray-500 dark:decoration-gray-400',
+  yellow: 'line-through decoration-[0.13em] decoration-yellow-500 dark:decoration-yellow-400',
+  green: 'line-through decoration-[0.13em] decoration-emerald-500 dark:decoration-emerald-400',
+  pink: 'line-through decoration-[0.13em] decoration-pink-500 dark:decoration-pink-400',
+  blue: 'line-through decoration-[0.13em] decoration-blue-500 dark:decoration-blue-400',
+  purple: 'line-through decoration-[0.13em] decoration-purple-500 dark:decoration-purple-400',
+  orange: 'line-through decoration-[0.13em] decoration-orange-500 dark:decoration-orange-400',
+  red: 'line-through decoration-[0.13em] decoration-red-500 dark:decoration-red-400',
+  gray: 'line-through decoration-[0.13em] decoration-gray-500 dark:decoration-gray-400',
 }
 
 // 동그라미: 여러 줄에 걸치면 box-decoration-clone 이 줄마다 온전한 상자를 그린다.
 // 그게 없으면 첫 줄 왼쪽과 마지막 줄 오른쪽에만 테두리가 붙어 반쪽짜리가 된다
 export const HIGHLIGHT_CIRCLE_CLASSES: Record<HighlightColor, string> = {
-  yellow: 'border-2 border-yellow-500 dark:border-yellow-400',
-  green: 'border-2 border-emerald-500 dark:border-emerald-400',
-  pink: 'border-2 border-pink-500 dark:border-pink-400',
-  blue: 'border-2 border-blue-500 dark:border-blue-400',
-  purple: 'border-2 border-purple-500 dark:border-purple-400',
-  orange: 'border-2 border-orange-500 dark:border-orange-400',
-  red: 'border-2 border-red-500 dark:border-red-400',
-  gray: 'border-2 border-gray-500 dark:border-gray-400',
+  yellow: 'border-[0.13em] border-yellow-500 dark:border-yellow-400',
+  green: 'border-[0.13em] border-emerald-500 dark:border-emerald-400',
+  pink: 'border-[0.13em] border-pink-500 dark:border-pink-400',
+  blue: 'border-[0.13em] border-blue-500 dark:border-blue-400',
+  purple: 'border-[0.13em] border-purple-500 dark:border-purple-400',
+  orange: 'border-[0.13em] border-orange-500 dark:border-orange-400',
+  red: 'border-[0.13em] border-red-500 dark:border-red-400',
+  gray: 'border-[0.13em] border-gray-500 dark:border-gray-400',
 }
 
 // X표시: 대각선 두 줄을 겹쳐 ×를 만든다. 한 줄만 그으면 취소선과 구별되지 않는다.
@@ -891,13 +891,28 @@ export function renderHighlighted(
     const joinedCross = crossRun !== null && crossRun.length > 1
     // 합쳐진 원·X 안의 조각은 그 모양을 빼고 나머지 스타일만 입는다. 남는 스타일이 없으면 투명하게 둔다
     // (highlightClassName 은 빈 목록을 형광펜으로 되돌리므로 따로 처리한다)
-    const ownStyles = styles.filter((st) => !(joined && st === 'circle') && !(joinedCross && st === 'cross'))
+    // 원이 형광펜과 한 조각에 같이 있으면(합쳐진 원이 아닐 때) 원의 둥근 모서리가 칠까지 타원으로 잘라 이웃 칠과 끊겨 보였다.
+    // 이때는 칠을 mark(직사각형)에 두고 원은 그 안쪽 span 에 따로 그린다 — 원의 여백·테두리 자리까지 칠이 이어진다
+    const circleSeparate = !joined && styles.includes('circle') && styles.includes('fill')
+    const ownStyles = styles.filter((st) => !((joined || circleSeparate) && st === 'circle') && !(joinedCross && st === 'cross'))
     const underlineInside = !joined && styles.includes('underline') && styles.includes('circle')
     const content = withBrackets(text.slice(h.start, h.end), h.start, bolds, field, brackets, false, onRemove, layer)
     if (h.start > cursor) {
       flushGroup()
       nodes.push(withBrackets(text.slice(cursor, h.start), cursor, bolds, field, brackets, false, onRemove, layer))
     }
+    // 원과 함께 있는 밑줄은 원(둥근 테두리)에 가려져 끊겨 보이므로, 원 안쪽 글자를 감싼 span 에 따로 그린다.
+    // span 이 원의 좌우 여백(0.3em)과 테두리(0.13em)까지 덮어 이웃한 밑줄과 이어진다
+    const inner = underlineInside ? (
+      <span
+        className={`${HIGHLIGHT_UNDERLINE_CLASSES[colorOfStyle(h, 'underline')]} box-decoration-clone`}
+        style={{ padding: '0 0.3em', margin: '0 calc(-0.3em - 0.13em)' }}
+      >
+        {content}
+      </span>
+    ) : (
+      content
+    )
     const mark = (
       <mark
         key={h.id}
@@ -920,17 +935,10 @@ export function renderHighlighted(
             : highlightClassName(ownStyles.filter((st) => !(underlineInside && st === 'underline')), h.color, h.colors)
         } transition-all ${onRemove ? eraserHoverClass(styles) : ''}`}
       >
-        {underlineInside ? (
-          // 원과 함께 있는 밑줄은 원(둥근 테두리)에 가려져 끊겨 보이므로, 원 안쪽 글자를 감싼 span 에 따로 그린다.
-          // span 이 원의 좌우 여백(0.3em)과 테두리(2px)까지 덮어 이웃한 밑줄과 이어진다
-          <span
-            className={`${HIGHLIGHT_UNDERLINE_CLASSES[colorOfStyle(h, 'underline')]} box-decoration-clone`}
-            style={{ padding: '0 0.3em', margin: '0 calc(-0.3em - 2px)' }}
-          >
-            {content}
-          </span>
+        {circleSeparate ? (
+          <span className={`${SHAPE_CIRCLE} ${HIGHLIGHT_CIRCLE_CLASSES[colorOfStyle(h, 'circle')]}`}>{inner}</span>
         ) : (
-          content
+          inner
         )}
       </mark>
     )
