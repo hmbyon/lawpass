@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ExamType, Question, Subject, WrongNote } from '@/lib/types'
 import { FilterChips } from '@/components/filter-chips'
 import { NoteQuestionView } from '@/components/note-question-view'
@@ -13,6 +13,8 @@ const SUBJECTS: Subject[] = ['민법', '민사소송법', '상법', '형법', '�
 const EXAM_TYPES: ExamType[] = ['변호사시험', '모의고사']
 // 한 번에 펼쳐 보여 줄 문제 수. 넘으면 단원 묶음을 접어 둔 채로 시작한다(눌러서 펼친다)
 const OPEN_ALL_LIMIT = 60
+// 이어서 읽기에서 한 번에 이어 붙이는 문제 수(스크롤이 끝에 가까워지면 다음 묶음을 붙인다)
+const FEED_PAGE = 8
 
 // 오답노트 상세와 같은 읽기 화면(NoteQuestionView)을 그대로 쓰려고 문제를 노트 모양으로 감싼다.
 // 내 답·헷갈림·분석이 없는 '열람 전용' 노트이고, 저장하지 않는다 — 표시·선지 메모는 문제 id 로 따로 저장돼 선학습과 공유된다
@@ -38,7 +40,7 @@ const unitName = (q: Question) => q.unit?.trim() || NO_UNIT
 
 /**
  * 문제·해설 — 세션·퀴즈와 무관하게 전체 문제의 정답과 해설을 자유롭게 열람한다.
- * 사례형 '답안·목차'처럼 목록(과목 → 단원)에서 문제를 골라 들어가고, 상세에서 이전·다음으로 넘긴다.
+ * 사례형 '답안·목차'처럼 목록(과목 → 단원)에서 문제를 골라 들어가면, 그 문제부터 아래로 스크롤하며 쭉 이어 읽는다.
  * 필터는 오답노트와 같은 칩이고, 문제 화면은 오답노트 상세·선학습과 같다
  */
 export function BrowseTab({ questions }: { questions: Question[] }) {
@@ -47,8 +49,8 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
   const [generalSubjects, setGeneralSubjects] = useState<string[]>([])
   const [examTypes, setExamTypes] = useState<ExamType[]>([])
   const [years, setYears] = useState<string[]>([])
-  // 상세로 열린 문제 id. 목록이 바뀌어도 같은 문제를 가리킨다
-  const [openId, setOpenId] = useState<string | null>(null)
+  // 이어서 읽는 중이면 order 에서 보이는 구간 [start, end). 목록 화면이면 null
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null)
   // 기본(열림/닫힘)에서 뒤집은 단원 묶음
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const listScroll = useRef(0)
@@ -113,10 +115,9 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
       }))
   }, [filtered])
 
-  // 상세의 이전·다음은 화면에 보이는 순서(과목 → 단원 → 연도) 그대로 넘긴다
+  // 이어 읽는 순서는 화면에 보이는 순서(과목 → 단원 → 연도) 그대로다
   const order = useMemo(() => groups.flatMap((g) => g.units.flatMap((u) => u.questions)), [groups])
-  const openIndex = openId ? order.findIndex((q) => q.id === openId) : -1
-  const openQ = openIndex >= 0 ? order[openIndex] : null
+  const noteById = useMemo(() => new Map(notes.map((n) => [n.questionId, n])), [notes])
 
   const defaultOpen = filtered.length <= OPEN_ALL_LIMIT
   const isOpen = (key: string) => defaultOpen !== toggled.has(key)
@@ -129,64 +130,93 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
   }
 
   function openQuestion(id: string) {
-    if (!openId) listScroll.current = window.scrollY
-    setOpenId(id)
+    const idx = order.findIndex((q) => q.id === id)
+    if (idx < 0) return
+    if (!range) listScroll.current = window.scrollY
+    setRange({ start: idx, end: Math.min(idx + FEED_PAGE, order.length) })
   }
 
-  const move = useCallback(
-    (delta: number) => {
-      const next = order[openIndex + delta]
-      if (next) setOpenId(next.id)
-    },
-    [order, openIndex]
-  )
+  // 앞 문제 더 보기: 위에 붙이면 보던 자리가 밀리므로, 늘어난 높이만큼 스크롤을 보정한다
+  const anchor = useRef<{ h: number; y: number } | null>(null)
+  function showPrev() {
+    anchor.current = { h: document.documentElement.scrollHeight, y: window.scrollY }
+    setRange((r) => (r ? { ...r, start: Math.max(0, r.start - FEED_PAGE) } : r))
+  }
+  useLayoutEffect(() => {
+    if (!anchor.current) return
+    const { h, y } = anchor.current
+    anchor.current = null
+    window.scrollTo(0, y + document.documentElement.scrollHeight - h)
+  }, [range?.start])
 
-  // 상세를 열거나 넘기면 맨 위에서, 목록으로 돌아오면 보던 자리에서 시작한다
+  // 끝이 화면 근처에 오면 다음 문제들을 이어 붙인다(한꺼번에 다 그리면 문제 화면이 무거워서 나눠 붙인다)
+  const endRef = useRef<HTMLDivElement>(null)
+  const feedOpen = range !== null
   useEffect(() => {
-    if (openQ) window.scrollTo(0, 0)
-  }, [openQ?.id])
+    const el = endRef.current
+    if (!el || !feedOpen || (range && range.end >= order.length)) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting))
+          setRange((r) => (r ? { ...r, end: Math.min(r.end + FEED_PAGE, order.length) } : r))
+      },
+      { rootMargin: '1200px 0px' }
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [feedOpen, range?.end, order.length])
+
+  // 이어 읽기를 열면 맨 위에서, 목록으로 돌아오면 보던 자리에서 시작한다
   const wasOpen = useRef(false)
   useEffect(() => {
-    if (wasOpen.current && !openQ) window.scrollTo(0, listScroll.current)
-    wasOpen.current = !!openQ
-  }, [openQ])
+    if (feedOpen && !wasOpen.current) window.scrollTo(0, 0)
+    if (!feedOpen && wasOpen.current) window.scrollTo(0, listScroll.current)
+    wasOpen.current = feedOpen
+  }, [feedOpen])
 
-  if (openQ) {
-    const meta = [openQ.subject, unitName(openQ) !== NO_UNIT ? unitName(openQ) : null, sourceOf(openQ), `${openQ.no}번`]
-      .filter(Boolean)
-      .join(' · ')
-    const nav = (
-      <div className="flex items-center justify-between gap-2">
-        <button
-          onClick={() => move(-1)}
-          disabled={openIndex <= 0}
-          className="px-3 py-1.5 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-        >
-          ◀ 이전
-        </button>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {openIndex + 1} / {order.length}
-        </span>
-        <button
-          onClick={() => move(1)}
-          disabled={openIndex >= order.length - 1}
-          className="px-3 py-1.5 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-        >
-          다음 ▶
-        </button>
-      </div>
+  if (range) {
+    const back = (
+      <button onClick={() => setRange(null)} className="text-xs text-primary hover:underline">
+        ← 목록으로
+      </button>
     )
     return (
       <div className="space-y-4 max-w-2xl mx-auto">
-        <button onClick={() => setOpenId(null)} className="text-xs text-primary hover:underline">
-          ← 목록으로
-        </button>
-        {nav}
-        <div className="bg-card border border-border rounded-xl p-4 space-y-3">
-          <p className="text-xs font-medium text-muted-foreground">{meta}</p>
-          <NoteQuestionView key={openQ.id} note={asNote(openQ)} />
-        </div>
-        {nav}
+        {back}
+        {range.start > 0 && (
+          <button
+            onClick={showPrev}
+            className="w-full py-2 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            ↑ 앞 문제 {Math.min(FEED_PAGE, range.start)}개 더 보기
+          </button>
+        )}
+        {order.slice(range.start, range.end).map((q, i) => {
+          const meta = [q.subject, unitName(q) !== NO_UNIT ? unitName(q) : null, sourceOf(q), `${q.no}번`]
+            .filter(Boolean)
+            .join(' · ')
+          return (
+            <div key={q.id} className="bg-card border border-border rounded-xl p-4 space-y-3">
+              <p className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+                <span>{meta}</span>
+                <span className="tabular-nums shrink-0">
+                  {range.start + i + 1} / {order.length}
+                </span>
+              </p>
+              <NoteQuestionView note={noteById.get(q.id) ?? asNote(q)} />
+            </div>
+          )
+        })}
+        {range.end < order.length ? (
+          <div ref={endRef} className="py-6 text-center text-xs text-muted-foreground">
+            불러오는 중…
+          </div>
+        ) : (
+          <div className="py-4 text-center space-y-2">
+            <p className="text-xs text-muted-foreground">마지막 문제입니다</p>
+            {back}
+          </div>
+        )}
       </div>
     )
   }
