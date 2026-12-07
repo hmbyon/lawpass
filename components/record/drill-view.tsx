@@ -117,7 +117,6 @@ export function DrillView({
   const all = useMemo(() => sortCardsForList(cards ?? []), [cards])
   const byId = useMemo(() => new Map(all.map((c) => [c.id, c])), [all])
   const groups = useMemo(() => subjectGroupsOfCards(all), [all])
-  const allSubjects = useMemo(() => groups.flatMap((g) => g.subjects), [groups])
   const selectable = useMemo(() => selectableOf(all, subjects), [all, subjects])
   const yearOptions = useMemo(() => yearOptionsOf(all), [all])
   const filteredAll = useMemo(() => filterByCbt(all, { subjects, kinds, months, years }), [all, subjects, kinds, months, years])
@@ -358,7 +357,7 @@ export function DrillView({
         </p>
       </div>
 
-      {/* 과목 — 각 시험 과목 버튼 아래에 그 묶음의 과목 칩 */}
+      {/* 과목 — 기록형은 민사·형사·공법이 곧 과목이라 하위 과목 칩 없이 묶음 버튼만 둔다 */}
       <div className={SECTION}>
         <label className={LABEL}>과목</label>
         <div className={`grid gap-2 items-start ${groups.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
@@ -379,12 +378,6 @@ export function DrillView({
                 >
                   {g.label}
                 </button>
-                <FilterChips
-                  options={g.subjects}
-                  selected={subjects}
-                  onChange={(next) => changeSubjects(allSubjects.filter((s) => next.includes(s)))}
-                  centered
-                />
               </div>
             )
           })}
