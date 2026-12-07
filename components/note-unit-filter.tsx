@@ -57,20 +57,25 @@ export function useUnitFilter(notes: WrongNote[], subjects: string[]) {
   return { options, picked: effective, setPicked, match }
 }
 
-export function UnitFilter({ filter, withAll = false }: { filter: ReturnType<typeof useUnitFilter>; withAll?: boolean }) {
+// allImplied: 단원을 하나도 안 골랐으면 칩이 전부 켜진 채 시작하고, 누르면 그 단원만 빠진다(사례형 화면과 같은 방식)
+export function UnitFilter({ filter, allImplied = false }: { filter: ReturnType<typeof useUnitFilter>; allImplied?: boolean }) {
   const { options, picked, setPicked } = filter
   const rows = options.filter((o) => o.units.length > 0)
   if (rows.length === 0) return null
   return (
     <div className="space-y-2 pt-1 border-t border-border">
-      <p className="text-[10px] text-muted-foreground">범위(단원) — 누른 단원만 보여요</p>
-      {rows.map(({ subject, units }) => (
+      <p className="text-[10px] text-muted-foreground">
+        {allImplied ? '범위(단원) — 켜진 단원만 보여요' : '범위(단원) — 누른 단원만 보여요'}
+      </p>
+      {rows.map(({ subject, units }) => {
+        const selected = units.filter((u) => picked.includes(keyOf(subject, u)))
+        return (
         <div key={subject} className="space-y-1">
           <p className="text-[10px] text-muted-foreground font-medium">{subject}</p>
           <FilterChips
-            withAll={withAll}
+            allImplied={allImplied && selected.length === 0}
             options={units}
-            selected={units.filter((u) => picked.includes(keyOf(subject, u)))}
+            selected={selected}
             onChange={(next) =>
               setPicked([
                 ...picked.filter((k) => !k.startsWith(`${subject}|`)),
@@ -79,7 +84,8 @@ export function UnitFilter({ filter, withAll = false }: { filter: ReturnType<typ
             }
           />
         </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

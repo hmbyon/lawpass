@@ -236,20 +236,26 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
       <div className="bg-card border border-border rounded-xl p-4 space-y-3">
         {isGeneral ? (
           availableSubjects.length > 0 && (
-            <FilterChips withAll options={availableSubjects} selected={generalSubjects} onChange={setGeneralSubjects} />
+            <FilterChips options={availableSubjects} selected={generalSubjects} onChange={setGeneralSubjects} />
           )
         ) : (
-          <FilterChips withAll options={SUBJECTS} selected={subjects} onChange={setSubjects} />
+          <FilterChips options={SUBJECTS} selected={subjects} onChange={setSubjects} />
         )}
-        <UnitFilter filter={unitFilter} withAll />
+        <UnitFilter filter={unitFilter} allImplied />
         {availableExamTypes.length > 0 && (
           <div className="pt-3 border-t border-border">
-            <FilterChips withAll options={EXAM_TYPES} selected={examTypes} onChange={setExamTypes} available={availableExamTypes} />
+            <FilterChips
+              options={EXAM_TYPES}
+              selected={examTypes}
+              onChange={setExamTypes}
+              available={availableExamTypes}
+              allImplied={examTypes.length === 0}
+            />
           </div>
         )}
         {availableYears.length > 0 && (
           <div className="pt-3 border-t border-border">
-            <FilterChips withAll options={availableYears} selected={years} onChange={setYears} />
+            <FilterChips options={availableYears} selected={years} onChange={setYears} allImplied={years.length === 0} />
           </div>
         )}
       </div>
