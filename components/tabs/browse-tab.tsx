@@ -184,6 +184,23 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
     wasOpen.current = feedOpen
   }, [feedOpen])
 
+  // 이어 읽는 범위 요약 — 지금 고른 필터 그대로다(order 가 이미 이 필터로 걸러져 있다)
+  const scopeParts: [string, string][] = (() => {
+    const pickedUnits = activeSubjects
+      .map((sj) => {
+        const us = unitFilter.picked.filter((k) => k.startsWith(`${sj}|`)).map((k) => k.slice(sj.length + 1))
+        return us.length ? `${activeSubjects.length > 1 ? `${sj} ` : ''}${us.join('·')}` : null
+      })
+      .filter(Boolean) as string[]
+    const yrs = [...years].sort((a, b) => Number(b) - Number(a))
+    return [
+      ['과목', activeSubjects.length ? activeSubjects.join('·') : '전체'],
+      ['범위', pickedUnits.length ? pickedUnits.join(' / ') : '전체'],
+      ['시험유형', examTypes.length ? examTypes.join('·') : '전체'],
+      ['연도', yrs.length === 0 ? '전체' : yrs.length <= 6 ? yrs.join('·') : `${yrs[0]}~${yrs[yrs.length - 1]} 중 ${yrs.length}개`],
+    ]
+  })()
+
   if (range) {
     const back = (
       <button onClick={() => setRange(null)} className="text-xs text-primary hover:underline">
@@ -193,6 +210,19 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
     return (
       <div className="space-y-4 max-w-2xl mx-auto">
         {back}
+        <div className="bg-card border border-border rounded-xl px-4 py-3 space-y-1">
+          <p className="text-xs font-medium text-foreground">
+            읽는 범위 <span className="text-muted-foreground font-normal">· 필터로 고른 {order.length}문제</span>
+          </p>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            {scopeParts.map(([k, v], i) => (
+              <span key={k}>
+                {i > 0 && <span className="mx-1.5 text-border">|</span>}
+                {k} <span className="text-foreground">{v}</span>
+              </span>
+            ))}
+          </p>
+        </div>
         {range.start > 0 && (
           <button
             onClick={showPrev}
