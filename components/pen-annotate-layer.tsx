@@ -164,10 +164,18 @@ function insideEllipse(c: CharBox, bb: BBox, scale = 1.1): boolean {
   return (x * x) / (a * a) + (y * y) / (b * b) <= 1
 }
 
-function insideBox(c: CharBox, bb: BBox, padX = 0): boolean {
-  const x = (c.l + c.r) / 2
+/**
+ * X 가 글자를 덮었는가. 세로는 글자 가운데가 X 높이 안에 들어야 하고, 가로는 X 상자와 겹친 폭이
+ * 글자 폭의 30% 이상이어야 한다(예전엔 글자 가운데가 상자 안에 들어야 해서 50% 였다).
+ * 손으로 그은 X 는 구절의 맨 앞·맨 뒤 글자를 살짝 덜 덮고 끝나기 쉬워, 그 글자가 번번이 빠졌다.
+ * 줄의 맨 앞·맨 뒤 글자(edge)는 상자에 조금이라도 닿으면 고른다
+ */
+function insideBox(c: CharBox, bb: BBox, edge = false): boolean {
   const y = (c.t + c.b) / 2
-  return x >= bb.x0 - padX && x <= bb.x1 + padX && y >= bb.y0 && y <= bb.y1
+  if (y < bb.y0 || y > bb.y1) return false
+  const w = c.r - c.l
+  const overlap = Math.min(c.r, bb.x1) - Math.max(c.l, bb.x0)
+  return overlap >= (edge ? 0 : 0.3 * w)
 }
 
 export default function PenAnnotateLayer({ enabled, getFieldEls, onGesture, onBracket, onInfo, color = '#6b7280' }: Props) {
@@ -264,10 +272,10 @@ export default function PenAnnotateLayer({ enabled, getFieldEls, onGesture, onBr
         if (kind === 'underline' || kind === 'wave') picked = underlineChars(boxes, bb, my)
         else {
           // 줄의 맨 앞·맨 뒤 글자는 손이 안쪽에서 시작·끝나서 중심이 선 밖에 남기 쉽다(둘째 줄 첫 글자가 빠지던 자리).
-          // 그 글자만 원은 타원을 30%, X 는 상자 좌우를 글자 폭의 절반만큼 더 넓게 본다
+          // 그 글자만 원은 타원을 30% 더 넓게, X 는 상자에 닿기만 해도 고른다. 그 밖의 글자도 X 는 폭의 30% 만 덮이면 고른다
           const ends = lineEnds(boxes)
           if (kind === 'circle') picked = boxes.filter((c) => insideEllipse(c, bb, ends.has(c) ? 1.3 : 1.1))
-          else picked = boxes.filter((c) => insideBox(c, bb, ends.has(c) ? 0.5 * (c.r - c.l) : 0))
+          else picked = boxes.filter((c) => insideBox(c, bb, ends.has(c)))
         }
         const span = trimmed(picked)
         if (!span || span.count <= bestCount) continue
