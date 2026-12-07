@@ -929,7 +929,9 @@ export function renderHighlighted(
         style={{
           cursor: onRemove ? `url("${ERASER_CURSOR_SVG}") 4 20, pointer` : 'default',
         }}
-        className={`${
+        // text-inherit: <mark> 의 브라우저 기본 글자색(검정)을 지운다. 안 지우면 표시한 글자만 진하게 바뀐다
+        // (회색으로 보이는 오답노트의 선지·해설에서 특히 눈에 띈다). 사례형·기록형의 mark 는 CSS 로 이미 inherit 이다
+        className={`text-inherit ${
           ownStyles.length === 0
             ? 'bg-transparent'
             : highlightClassName(ownStyles.filter((st) => !(underlineInside && st === 'underline')), h.color, h.colors)
