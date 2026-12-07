@@ -40,7 +40,8 @@ const unitName = (q: Question) => q.unit?.trim() || NO_UNIT
 
 /**
  * 문제·해설 — 세션·퀴즈와 무관하게 전체 문제의 정답과 해설을 자유롭게 열람한다.
- * 사례형 '답안·목차'처럼 목록(과목 → 단원)에서 문제를 골라 들어가면, 그 문제부터 아래로 스크롤하며 쭉 이어 읽는다.
+ * 사례형 '답안·목차'처럼 목록(과목 → 단원)에서 문제를 누르면 그 자리에서 펼쳐지고(여러 개 동시 가능),
+ * 펼친 문제에서 '이어 읽기'를 누르면 그 문제부터 아래로 스크롤하며 쭉 이어 읽는다.
  * 필터는 오답노트와 같은 칩이고, 문제 화면은 오답노트 상세·선학습과 같다
  */
 export function BrowseTab({ questions }: { questions: Question[] }) {
@@ -54,6 +55,15 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
   // 기본(열림/닫힘)에서 뒤집은 단원 묶음
   const [toggled, setToggled] = useState<Set<string>>(new Set())
   const listScroll = useRef(0)
+  // 목록에서 그 자리에 펼쳐 둔 문제 id(여러 개를 동시에 펼쳐 둘 수 있다)
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  function toggleQuestion(id: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
+  }
 
   const activeSubjects: string[] = isGeneral ? generalSubjects : subjects
 
@@ -279,20 +289,49 @@ export function BrowseTab({ questions }: { questions: Question[] }) {
                     </button>
                     {open && (
                       <div className="divide-y divide-border border-t border-border">
-                        {u.questions.map((q) => (
-                          <button
-                            key={q.id}
-                            onClick={() => openQuestion(q.id)}
-                            className="w-full text-left px-4 py-2.5 hover:bg-muted/40 transition-colors space-y-0.5"
-                          >
-                            <p className="text-[11px] text-muted-foreground">
-                              {sourceOf(q)} · {q.no}번
-                            </p>
-                            <p className="text-xs text-foreground line-clamp-1">
-                              {renderHighlighted(q.passage.slice(0, 70), 'passage', loadHighlights(q.id))}
-                            </p>
-                          </button>
-                        ))}
+                        {u.questions.map((q) => {
+                          const isExpanded = expanded.has(q.id)
+                          return (
+                            <div key={q.id}>
+                              <button
+                                onClick={() => toggleQuestion(q.id)}
+                                aria-expanded={isExpanded}
+                                className="w-full text-left px-4 py-2.5 hover:bg-muted/40 transition-colors space-y-0.5"
+                              >
+                                <p className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                                  <span>
+                                    {sourceOf(q)} · {q.no}번
+                                  </span>
+                                  <span>{isExpanded ? '▾' : '▸'}</span>
+                                </p>
+                                {!isExpanded && (
+                                  <p className="text-xs text-foreground line-clamp-1">
+                                    {renderHighlighted(q.passage.slice(0, 70), 'passage', loadHighlights(q.id))}
+                                  </p>
+                                )}
+                              </button>
+                              {isExpanded && (
+                                <div className="px-4 pb-4 space-y-3">
+                                  <NoteQuestionView note={noteById.get(q.id) ?? asNote(q)} />
+                                  <div className="flex items-center justify-between gap-2">
+                                    <button
+                                      onClick={() => toggleQuestion(q.id)}
+                                      className="text-xs text-muted-foreground hover:text-foreground"
+                                    >
+                                      ▴ 접기
+                                    </button>
+                                    <button
+                                      onClick={() => openQuestion(q.id)}
+                                      className="text-xs text-primary hover:underline"
+                                    >
+                                      여기서부터 이어 읽기 →
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
                       </div>
                     )}
                   </div>
