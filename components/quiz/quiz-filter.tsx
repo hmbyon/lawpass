@@ -313,16 +313,40 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
     setYears(yearOptions.slice(0, n).filter((y) => selectableYears.includes(y)))
   }
 
+  // 선학습은 단원이 섞이지 않게 과목 → 단원(범위 칩 순서) → 연도(최신순) → 번호 순으로 늘어놓는다.
+  // 단원 라벨은 데이터와 표기가 미세하게 다를 수 있어 normalizeUnit 으로 맞춰 본다. 모르는 단원은 그 과목의 맨 뒤
+  function sortForStudy(list: Question[]): Question[] {
+    const subjectRank = (s: string) => {
+      const i = SUBJECTS.indexOf(s as Subject)
+      return i < 0 ? SUBJECTS.length : i
+    }
+    const unitRank = (q: Question) => {
+      const labels = UNITS[q.subject] ?? []
+      const key = normalizeUnit(q.unit ?? '')
+      const i = labels.findIndex((u) => normalizeUnit(u) === key)
+      return i < 0 ? labels.length : i
+    }
+    const examTypeRank = (t: ExamType) => EXAM_TYPES.indexOf(t)
+    return [...list].sort(
+      (a, b) =>
+        subjectRank(a.subject) - subjectRank(b.subject) ||
+        unitRank(a) - unitRank(b) ||
+        b.year - a.year ||
+        examTypeRank(a.examType) - examTypeRank(b.examType) ||
+        a.no - b.no
+    )
+  }
+
   function handleStart() {
     if (filtered.length === 0) return
     if (allQuestions) {
       const minutes = Math.ceil(filtered.length * 1.7)
-      onStart(filtered, useTimer ? minutes * 60 : null)
+      onStart(mode === 'study' ? sortForStudy(filtered) : filtered, useTimer ? minutes * 60 : null)
     } else {
       const shuffled = [...filtered].sort(() => Math.random() - 0.5)
       const selected = shuffled.slice(0, count)
       const minutes = DEFAULT_TIME[count] ?? 60
-      onStart(selected, useTimer ? minutes * 60 : null)
+      onStart(mode === 'study' ? sortForStudy(selected) : selected, useTimer ? minutes * 60 : null)
     }
   }
 
