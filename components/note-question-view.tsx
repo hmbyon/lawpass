@@ -8,7 +8,7 @@ import { HighlightEditor } from '@/components/highlight-editor'
 import { PassageTable } from '@/components/passage-table'
 import { QuestionImages } from '@/components/question-images'
 import { DrawingPreview } from '@/components/drawing-preview'
-import { canonicalSubLabel, parseSubExplanations, resolveSubChoices, subItemDiffs } from '@/lib/subChoices'
+import { canonicalSubLabel, deriveChoiceTruth, parseSubExplanations, resolveSubChoices, subItemDiffs } from '@/lib/subChoices'
 import {
   ExplanationBox, choiceExplanationParts, subItemExplanationParts, hasExplanationParts, toExplanationBlocks,
   type ExplanationParts,
@@ -33,6 +33,8 @@ export function NoteQuestionView({ note, onChanged }: { note: WrongNote; onChang
   const subChoices = resolveSubChoices(q)
   // ①~⑤ 가 보기의 조합인 문제(구조화 보기가 있는 경우). 파싱으로만 찾은 경우는 O/X·선지 해설 규칙을 바꾸지 않는다
   const isCombination = (q.subItems?.length ?? 0) > 0
+  // 선지 문장 자체의 참/거짓(O/X). 선학습과 같은 계산이라 옛 데이터에도 똑같이 뜬다
+  const choiceTruth = subChoices ? q.choiceIsCorrectStatement : (deriveChoiceTruth(q) ?? q.choiceIsCorrectStatement)
   const subItemByLabel = useMemo(() => new Map((q.subItems ?? []).map((it) => [it.label, it])), [q.subItems])
   const legacySub = useMemo(
     () => (subChoices ? { ...parseSubExplanations(q.explanation), ...(q.subChoiceExplanations ?? {}) } : {}),
@@ -171,9 +173,22 @@ export function NoteQuestionView({ note, onChanged }: { note: WrongNote; onChang
                         : mine.includes(c.label)
                           ? 'border-red-500 bg-red-100 text-red-900 dark:border-red-600 dark:bg-red-900/20 dark:text-red-300'
                           : 'border-border text-muted-foreground'
+                    } ${
+                      // 헷갈린 선지는 ㄱㄴㄷ 보기와 같은 노란 박스로 감싼다. 정답·내 답 색 위에는 노란 테두리만 더한다
+                      note.confusedWith?.includes(c.label)
+                        ? isAnswerLabel(q.answer, c.label) || mine.includes(c.label)
+                          ? 'ring-2 ring-amber-400/70'
+                          : 'bg-amber-100 ring-1 ring-amber-400/60 dark:bg-amber-900/20'
+                        : ''
                     }`}
                   >
                     <span className="font-semibold shrink-0">{c.label}</span>
+                    {/* 선지 문장 자체의 참/거짓 (정답 여부와 별개). 조합형(ㄱㄴㄷ 보기) 문제의 ①~⑤ 에는 선학습처럼 붙이지 않는다 */}
+                    {!isCombination && choiceTruth?.[c.label] !== undefined && (
+                      <span className={`shrink-0 font-bold ${choiceTruth[c.label] ? 'text-blue-400' : 'text-red-400'}`}>
+                        {choiceTruth[c.label] ? 'O' : 'X'}
+                      </span>
+                    )}
                     <span ref={fieldRef(`choice_${c.label}`)} className="flex-1 select-text">
                       {renderHighlighted(c.text, `choice_${c.label}`, highlights, removeHighlight)}
                     </span>
