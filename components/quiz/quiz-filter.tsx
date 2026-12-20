@@ -35,7 +35,7 @@ const SUBJECT_GROUPS = [
 const UNITS: Record<Subject, string[]> = {
   '민법': ['민법총칙', '물권법', '채권총론', '채권각론', '가족법'],
   '민사소송법': ['소송요건', '소송절차', '증거', '상소', '강제집행'],
-  '상법': ['총칙', '회사법', '어음수표법', '보험법', '해상법'],
+  '상법': ['총칙・상행위', '회사법', '어음수표법', '보험법', '해상법'],
   '형법': ['범죄론', '미수론・공범론', '죄수론・형벌론', '개인적 법익에 관한 죄', '사회적 법익에 관한 죄', '국가적 법익에 관한 죄', '특별형법'],
   '형사소송법': ['수사', '공소', '공판', '증거', '상소', '형사법 종합'],
   '헌법': ['헌법총론', '기본권총론', '자유권', '사회권・참정권・청구권', '통치구조'],
@@ -130,6 +130,14 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
   // 예: "어음·수표법" / "어음 수표법" / "어음수표법" 을 같은 값으로 취급
   const normalizeUnit = (u: string) => u.replace(/[\s·・‧∙⋅/\-()［］\[\]]/g, '')
 
+  // 상법 '총칙・상행위'는 예전 데이터에 '총칙' 또는 '상행위'로 따로 들어 있을 수 있어 같은 단원으로 본다
+  // (다른 과목에는 '총칙'·'상행위'라는 단원이 없어 과목 구분 없이 써도 겹치지 않는다)
+  const UNIT_ALIAS: Record<string, string> = { 총칙: '총칙상행위', 상행위: '총칙상행위' }
+  const unitKey = (u: string) => {
+    const k = normalizeUnit(u)
+    return UNIT_ALIAS[k] ?? k
+  }
+
   // 선택 가능한 값 = 현재 조건에서 실제로 문제가 존재하는 값.
   // 여기 없는 값은 회색으로 남고 클릭해도 선택되지 않는다 (결과 0문제 방지)
   const selectableExamTypes = useMemo(
@@ -167,10 +175,10 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
     const dataUnits = Array.from(
       new Set(scoped.map((q) => q.unit?.trim()).filter((u): u is string => !!u))
     )
-    const dataKeys = new Set(dataUnits.map(normalizeUnit))
+    const dataKeys = new Set(dataUnits.map(unitKey))
     const staticMatches = Object.values(UNITS)
       .flat()
-      .filter((label) => dataKeys.has(normalizeUnit(label)))
+      .filter((label) => dataKeys.has(unitKey(label)))
     return Array.from(new Set([...dataUnits, ...staticMatches]))
   }, [scopedQuestions, years])
 
@@ -186,6 +194,7 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
   const allLawUnitsSelected = availableUnits.length > 0 && availableUnits.every((u) => units.includes(u))
 
   const filteredAll = useMemo(() => {
+    const unitKeys = new Set(units.map(unitKey))
     return questions.filter((q) => {
       if (activeSubjects.length && !activeSubjects.includes(q.subject)) return false
       if (examTypes.length && !examTypes.includes(q.examType)) return false
@@ -196,7 +205,7 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
         if (month && !examMonths.includes(examMonthLabel(month))) return false
       }
       if (years.length > 0 && !years.includes(String(q.year))) return false
-      if (units.length && q.unit && !units.includes(q.unit)) return false
+      if (units.length && q.unit && !unitKeys.has(unitKey(q.unit))) return false
       return true
     })
   }, [questions, activeSubjects, examTypes, examMonths, years, units])
@@ -250,9 +259,9 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
           .filter((u): u is string => !!u)
       )
     )
-    const dataKeys = new Set(dataUnits.map(normalizeUnit))
+    const dataKeys = new Set(dataUnits.map(unitKey))
     const staticMatches = subjs.flatMap((sub) => UNITS[sub as Subject] ?? [])
-      .filter((label) => dataKeys.has(normalizeUnit(label)))
+      .filter((label) => dataKeys.has(unitKey(label)))
     return Array.from(new Set([...dataUnits, ...staticMatches]))
   }
 
@@ -322,8 +331,8 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
     }
     const unitRank = (q: Question) => {
       const labels = UNITS[q.subject] ?? []
-      const key = normalizeUnit(q.unit ?? '')
-      const i = labels.findIndex((u) => normalizeUnit(u) === key)
+      const key = unitKey(q.unit ?? '')
+      const i = labels.findIndex((u) => unitKey(u) === key)
       return i < 0 ? labels.length : i
     }
     const examTypeRank = (t: ExamType) => EXAM_TYPES.indexOf(t)
