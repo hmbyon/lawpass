@@ -6,6 +6,7 @@ import { sanitizeCaseHtml } from '@/lib/caseStudy/sanitize'
 import { problemLabel } from '@/lib/caseStudy/group'
 import { DrawLayer, useDrawBoard, type DrawBoard } from '@/components/quiz/draw-layer'
 import { CaseQuestionText } from '@/components/case-study/case-question-text'
+import { AnswerMemo } from '@/components/answer-memo'
 
 interface Props {
   card: Card
@@ -111,6 +112,9 @@ function ProblemSection({
 }: { p: Problem; active: boolean; onJump: Props['onJump']; seq?: SeqNav; onBack: () => void; onSolve?: Props['onSolve']; board: DrawBoard }) {
   const sub = [p.qno, p.sub].filter(Boolean).join(' ')
   return (
+    // 영구 메모 — 선택형처럼 머리줄 오른쪽 🖊️ 로 열고, 쓴 메모는 머리줄 바로 밑에 따로 보인다. stub(답안이 다른 카드에 있는 문항)에는 두지 않는다
+    <AnswerMemo memoKey={`answer:${p.id}`} panelClassName="px-4 pt-3">
+      {({ button, panel }) => (
     // 지금 보고 있는 문항은 테두리·좌측 선으로 살짝 띄운다 — 긴 카드에서 어디를 읽던 중인지 보이게
     <section
       id={anchorId(p.id)}
@@ -132,7 +136,9 @@ function ProblemSection({
             풀어보기
           </button>
         )}
+        {!p.stubFor && <span className="shrink-0 self-center">{button}</span>}
       </header>
+      {!p.stubFor && panel}
       <div className="px-4 py-3 space-y-3">
         {p.stubFor ? (
           <button
@@ -157,6 +163,8 @@ function ProblemSection({
         {active && seq && <SeqFooter seq={seq} onBack={onBack} />}
       </div>
     </section>
+      )}
+    </AnswerMemo>
   )
 }
 

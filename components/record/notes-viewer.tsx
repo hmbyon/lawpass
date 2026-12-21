@@ -10,6 +10,7 @@ import {
   isBoxTable, tableSizeClass, itemPassesExamFilter, examChipsForFilter, subsForFilter, noteYearOptions, paragraphClass, paragraphPadding, paragraphFirstLineEm, splitTitleTag, isNumberedHeading, type NoteBlock, type NoteDoc, type NoteItem, type NotesIndex,
 } from '@/lib/record/notes'
 import { ExamFilterCards } from '@/components/case-study/exam-filter'
+import { AnswerMemo } from '@/components/answer-memo'
 
 export type TableBlock = Extract<NoteBlock, { t: 'table' }>
 
@@ -254,7 +255,10 @@ export function NotesViewer() {
               })
             }
             return (
-              <div key={it.id} className="bg-card border border-border rounded-xl">
+              // 영구 메모 — 선택형처럼 머리줄 오른쪽 🖊️ 로 열고, 쓴 메모는 머리줄 바로 밑에 따로 보인다
+              <AnswerMemo key={it.id} memoKey={`record-note:${it.id}`} panelClassName="px-3 pb-2">
+                {({ button, panel }) => (
+              <div className="bg-card border border-border rounded-xl">
                 {/* 제목 토글·회차 칩·▸ 는 서로 다른 형제 버튼이다 (버튼 안에 버튼을 두지 않는다) */}
                 <div className="p-3 flex flex-wrap items-center gap-1.5">
                   <button type="button" aria-expanded={open} onClick={toggle} className="text-left text-sm font-medium text-foreground mr-1">
@@ -270,16 +274,20 @@ export function NotesViewer() {
                       {k}
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    aria-label={open ? '접기' : '펼치기'}
-                    onClick={toggle}
-                    className="ml-auto text-sm text-muted-foreground"
-                  >
-                    {open ? '▾' : '▸'}
-                  </button>
+                  <span className="ml-auto flex items-center gap-1">
+                    {button}
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-label={open ? '접기' : '펼치기'}
+                      onClick={toggle}
+                      className="text-sm text-muted-foreground"
+                    >
+                      {open ? '▾' : '▸'}
+                    </button>
+                  </span>
                 </div>
+                {panel}
                 {open && (
                   <div className="record-note px-3 pb-3 space-y-1 text-foreground">
                     {loading ? (
@@ -292,6 +300,8 @@ export function NotesViewer() {
                   </div>
                 )}
               </div>
+                )}
+              </AnswerMemo>
             )
           })}
         </div>

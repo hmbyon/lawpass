@@ -14,6 +14,7 @@ import {
 import { EXAM_MONTH_OPTIONS, type ExamMonthLabel } from '@/lib/questionSource'
 import { FilterChips } from '@/components/filter-chips'
 import { NoteTable, type TableBlock } from '@/components/record/notes-viewer'
+import { AnswerMemo } from '@/components/answer-memo'
 
 // 시험 유형 — case-cbt.tsx 의 KINDS·KIND_LABEL·kindOf 와 같다(기록형에는 '유사'가 없다)
 const KINDS = ['변시', '모의']
@@ -309,18 +310,27 @@ export function DrillView({
               </div>
             ) : (
               <>
-                <div className={SECTION}>
-                  <label className={LABEL}>정답</label>
-                  <div className="record-note">
-                    <AnswerTable card={card} />
-                    {card.tailH && (
-                      <div className="pt-2 space-y-1">
-                        <p className={LABEL}>공통 청구취지(소송비용 등)</p>
-                        <NoteHtml html={card.tailH} />
+                {/* 영구 메모 — 선택형처럼 머리줄 오른쪽 🖊️ 로 열고, 쓴 메모는 머리줄 바로 밑에 따로 보인다 */}
+                <AnswerMemo memoKey={`record-card:${card.id}`}>
+                  {({ button, panel }) => (
+                    <div className={SECTION}>
+                      <div className="flex items-center">
+                        <label className={LABEL}>정답</label>
+                        <span className="ml-auto">{button}</span>
                       </div>
-                    )}
-                  </div>
-                </div>
+                      {panel}
+                      <div className="record-note">
+                        <AnswerTable card={card} />
+                        {card.tailH && (
+                          <div className="pt-2 space-y-1">
+                            <p className={LABEL}>공통 청구취지(소송비용 등)</p>
+                            <NoteHtml html={card.tailH} />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </AnswerMemo>
                 <div className="flex flex-wrap items-center gap-2">
                   <button className={btn} disabled={pos === 0} onClick={prev}>← 이전 카드</button>
                   <span className="ml-auto" />
