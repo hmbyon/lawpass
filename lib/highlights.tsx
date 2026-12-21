@@ -683,6 +683,9 @@ function renderFormats(
           className: f.className,
           onClick: onRemove
             ? (ev: React.MouseEvent) => {
+                // 사용자가 필기(형광펜·밑줄 등)한 자리를 눌렀으면 필기가 먼저다. 기본 서식은 필기 표시 안쪽에 그려져 있어
+                // 그대로 처리하면 아래 서식이 먼저 숨겨진다. 여기서는 멈추지 않고 바깥 필기 조각(mark)으로 넘긴다
+                if ((ev.target as Element | null)?.closest?.('mark[data-hl-run]')) return
                 ev.stopPropagation()
                 onRemove(f.id)
               }
