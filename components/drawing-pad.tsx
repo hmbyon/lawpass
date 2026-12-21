@@ -145,6 +145,8 @@ function paintSegment(
 interface Props {
   questionId: string
   questionNo: string | number
+  /** 제목 글자. 넘기면 '{questionNo}번 그림판' 대신 이것을 쓴다(번호가 없는 사례형·기록형 답안 화면) */
+  label?: string
   /** 띄운 창일 때만 본다. 붙박이 패널은 늘 열려 있다 */
   open: boolean
   onClose: () => void
@@ -175,7 +177,7 @@ interface Props {
 }
 
 export function DrawingPad({
-  questionId, questionNo, open, onClose, onSaved, dockW, onDockWChange, onReserveChange,
+  questionId, questionNo, label, open, onClose, onSaved, dockW, onDockWChange, onReserveChange,
   load, save: saveStrokes, dockable = true, onChange,
 }: Props) {
   const persist = (s: DrawingStroke[]) => (saveStrokes ? saveStrokes(s) : saveQuestionDrawing(questionId, { strokes: s }))
@@ -753,7 +755,7 @@ export function DrawingPad({
           className="absolute inset-y-3 -left-1 w-3 cursor-ew-resize touch-none rounded-full before:absolute before:inset-y-0 before:left-1 before:w-1 before:rounded-full before:bg-border hover:before:bg-primary/50"
         />
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold">🎨 {questionNo}번 그림판</h2>
+          <h2 className="text-xs font-semibold">🎨 {label ?? `${questionNo}번 그림판`}</h2>
           <button
             type="button"
             draggable={false}
@@ -785,7 +787,7 @@ export function DrawingPad({
         onPointerCancel={dragUp}
         className="flex cursor-move touch-none items-center justify-between"
       >
-        <h2 className="text-xs font-semibold">⠿ 🎨 {questionNo}번 그림판</h2>
+        <h2 className="text-xs font-semibold">⠿ 🎨 {label ?? `${questionNo}번 그림판`}</h2>
         <button
           onClick={onClose}
           title="저장하지 않고 닫기"

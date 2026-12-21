@@ -11,6 +11,7 @@ import {
 } from '@/lib/record/notes'
 import { ExamFilterCards } from '@/components/case-study/exam-filter'
 import { AnswerMemo } from '@/components/answer-memo'
+import { AnswerPad, AnswerPadButton, padShiftStyle, useAnswerPad } from '@/components/answer-pad'
 
 export type TableBlock = Extract<NoteBlock, { t: 'table' }>
 
@@ -124,6 +125,12 @@ export function NotesViewer() {
   // 시험 유형·연도 필터 — 사례형 답안·목차와 같다. 비어 있으면 전체. 걸리면 기출 항목만, 통과하는 회차의 소항목만 보인다
   const [kinds, setKinds] = useState<string[]>([])
   const [years, setYears] = useState<string[]>([])
+  // 영구 그림판(선학습과 같은 것) — 가장 최근에 펼친 항목에 붙는다. 다른 항목을 펼치면 그 항목의 그림으로 넘어간다
+  const pad = useAnswerPad()
+  const [padItemId, setPadItemId] = useState<string | null>(null)
+  useEffect(() => {
+    if (openId) setPadItemId(openId)
+  }, [openId])
 
   const loadIndex = useCallback(() => {
     setIndex(undefined)
@@ -177,14 +184,16 @@ export function NotesViewer() {
     )
   }
 
+  const padItem = padItemId ? allItems.find((x) => x.id === padItemId) ?? null : null
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="과목">
+    <div className="space-y-4" style={padShiftStyle(pad, true)}>
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="과목">
         {subjects.map((s) => (
           <button key={s} type="button" onClick={() => chooseSubject(s)} aria-pressed={s === curSubject} className={chip(s === curSubject)}>
             {s}
           </button>
         ))}
+        <AnswerPadButton pad={pad} padKey={padItem?.id ?? null} className="ml-auto" />
       </div>
 
       {parts.length > 0 && (
@@ -306,6 +315,11 @@ export function NotesViewer() {
           })}
         </div>
       )}
+      <AnswerPad
+        pad={pad}
+        padKey={padItem ? `record-note:${padItem.id}` : null}
+        label={padItem ? `${splitTitleTag(padItem.title).text.trim() || '항목'} 그림판` : ''}
+      />
     </div>
   )
 }

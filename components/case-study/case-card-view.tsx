@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Block, Card, Problem } from '@/lib/caseStudy/types'
 import { sanitizeCaseHtml } from '@/lib/caseStudy/sanitize'
 import { problemLabel } from '@/lib/caseStudy/group'
 import { DrawLayer, useDrawBoard, type DrawBoard } from '@/components/quiz/draw-layer'
 import { CaseQuestionText } from '@/components/case-study/case-question-text'
 import { AnswerMemo } from '@/components/answer-memo'
+import { AnswerPad, AnswerPadButton, padShiftStyle, useAnswerPad } from '@/components/answer-pad'
 
 interface Props {
   card: Card
@@ -171,6 +172,32 @@ function ProblemSection({
 export function CaseCardView({ card, focusProblemId, onBack, onPrev, onNext, onJump, onBackToCases, seqNav, onSolve }: Props) {
   // 임시 펜 — 카드를 떠나면(이 컴포넌트가 사라지면) 그림도 사라진다. 문항마다 따로 그린다
   const board = useDrawBoard()
+  // 영구 그림판(선학습과 같은 것) — 지금 읽고 있는 문항에 붙는다. 답안이 다른 카드에 있는 문항(stub)에는 붙지 않는다
+  const pad = useAnswerPad()
+  const padProblems = useMemo(() => card.problems.filter((p) => !p.stubFor), [card])
+  const [readingId, setReadingId] = useState<string | null>(null)
+  const padProblem =
+    padProblems.find((p) => p.id === readingId) ?? padProblems.find((p) => p.id === focusProblemId) ?? padProblems[0] ?? null
+  // 스크롤로 화면 가운데 띠를 지나는 문항이 바뀌면 그림판도 그 문항으로 넘어간다
+  useEffect(() => {
+    setReadingId(null)
+    if (padProblems.length < 2) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue
+          const id = padProblems.find((p) => anchorId(p.id) === e.target.id)?.id
+          if (id) setReadingId(id)
+        }
+      },
+      { rootMargin: '-35% 0px -55% 0px' }
+    )
+    for (const p of padProblems) {
+      const el = document.getElementById(anchorId(p.id))
+      if (el) io.observe(el)
+    }
+    return () => io.disconnect()
+  }, [padProblems])
   useEffect(() => {
     if (focusProblemId) document.getElementById(anchorId(focusProblemId))?.scrollIntoView({ block: 'start' })
     else window.scrollTo({ top: 0 })
@@ -204,11 +231,12 @@ export function CaseCardView({ card, focusProblemId, onBack, onPrev, onNext, onJ
       <button onClick={onBack} className={navBtn}>← 목록으로</button>
       {onPrev && <button onClick={onPrev} className={navBtn}>‹ 이전 카드</button>}
       {onNext && <button onClick={onNext} className={navBtn}>다음 카드 ›</button>}
+      <AnswerPadButton pad={pad} padKey={padProblem?.id ?? null} className="ml-auto" />
     </div>
   )
 
   return (
-    <article ref={articleRef} className="space-y-4">
+    <article ref={articleRef} className="space-y-4" style={padShiftStyle(pad, true)}>
       {nav}
       {/* 회차별로 들어왔을 때만. 앱 헤더·탭 줄 바로 밑에 붙어 스크롤해도 늘 보인다 (한 줄로 콤팩트하게) */}
       {seqNav && (
@@ -266,6 +294,7 @@ export function CaseCardView({ card, focusProblemId, onBack, onPrev, onNext, onJ
       )}
       {card.source && <p className="text-[10px] text-muted-foreground">출처: {card.source}</p>}
       {nav}
+      <AnswerPad pad={pad} padKey={padProblem ? `case:${padProblem.id}` : null} label={padProblem ? `${problemLabel(padProblem)} 그림판` : ''} />
     </article>
   )
 }

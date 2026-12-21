@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { auth } from '@/lib/firebase'
 import { getAppMode } from '@/lib/appMode'
 import { fetchAllRecordCards } from '@/lib/firebaseServices/caseStudy'
@@ -15,6 +15,7 @@ import { EXAM_MONTH_OPTIONS, type ExamMonthLabel } from '@/lib/questionSource'
 import { FilterChips } from '@/components/filter-chips'
 import { NoteTable, type TableBlock } from '@/components/record/notes-viewer'
 import { AnswerMemo } from '@/components/answer-memo'
+import { AnswerPad, AnswerPadButton, padShiftStyle, useAnswerPad } from '@/components/answer-pad'
 
 // 시험 유형 — case-cbt.tsx 의 KINDS·KIND_LABEL·kindOf 와 같다(기록형에는 '유사'가 없다)
 const KINDS = ['변시', '모의']
@@ -57,8 +58,8 @@ function NoteHtml({ html }: { html: string }) {
 }
 
 // 사례형 화면과 같은 바깥 틀 (.case-study 범위 · 폭 · 간격)
-function Frame({ children }: { children: ReactNode }) {
-  return <div className="case-study space-y-5 max-w-2xl mx-auto">{children}</div>
+function Frame({ children, style }: { children: ReactNode; style?: CSSProperties }) {
+  return <div className="case-study space-y-5 max-w-2xl mx-auto" style={style}>{children}</div>
 }
 
 /**
@@ -96,6 +97,8 @@ export function DrillView({
 
   // 풀이 중인 묶음 (카드 id 순서·위치·정답 펼침·이번 묶음 채점)
   const [session, setSession] = useState<{ ids: string[]; pos: number; revealed: boolean; marks: Record<string, DrillMark> } | null>(null)
+  // 영구 그림판(선학습과 같은 것) — 지금 풀고 있는 카드에 붙는다
+  const pad = useAnswerPad()
   const [text, setText] = useState('')
 
   const load = useCallback(() => {
@@ -258,11 +261,12 @@ export function DrillView({
     const card = byId.get(ids[pos])
     const prev = () => setSession({ ...session, pos: pos - 1, revealed: false })
     return (
-      <Frame>
+      <Frame style={padShiftStyle(pad, false)}>
         {/* 진행도 — 사례형 풀이 화면 머리줄과 같은 모양 */}
         <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
           <button onClick={() => setSession(null)} className={`${btn} text-muted-foreground`}>← 나가기</button>
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">문제 풀기</span>
+          <AnswerPadButton pad={pad} padKey={card?.id ?? null} />
           <span className="tabular-nums text-sm font-semibold text-foreground">
             {pos + 1} / {ids.length}
           </span>
@@ -349,6 +353,11 @@ export function DrillView({
             )}
           </>
         )}
+        <AnswerPad
+          pad={pad}
+          padKey={card ? `record-card:${card.id}` : null}
+          label={card ? `${card.subject ? `${card.subject} · ` : ''}${card.label} 그림판` : ''}
+        />
       </Frame>
     )
   }
