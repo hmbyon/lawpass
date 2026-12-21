@@ -59,14 +59,37 @@ const problemTitle = (p: Problem) => [p.qno, p.sub].filter(Boolean).join(' ')
 
 const btn = 'text-xs border border-border rounded-lg px-2.5 py-1 transition-colors hover:border-foreground/30 disabled:opacity-40'
 
-// 왼쪽 영역의 '문제 텍스트'. 나중에 원본 PDF 와 바꿔 보는 탭이 붙을 자리라 따로 둔다
+// 설문 비교용 — 공백·줄바꿈 차이를 무시한다
+const squash = (s: string) => s.replace(/\s+/g, '')
+// 전체 설문 안에서 지금 푸는 소문항의 질문 줄인가
+function isCurrentAsk(par: string, ask: string): boolean {
+  const a = squash(ask)
+  const b = squash(par)
+  if (a.length < 8 || b.length < 8) return false
+  return a === b || b.includes(a) || a.includes(b)
+}
+// 질문 줄(배점 "(15점)" 이 붙은 줄). 지금 푸는 것이 아닌 소문항 질문도 설문 속에서 눈에 띄게 둔다
+const isAskLine = (par: string) => /\(\s*\d+\s*점\s*\)/.test(par)
+
+// 왼쪽 영역의 '문제 텍스트'. 나중에 원본 PDF 와 바꿔 보는 탭이 붙을 자리라 따로 둔다.
+// 전체 설문(fullQuestion)이 있으면 시험지처럼 공통 사실관계부터 모든 소문항 질문까지 보이고, 지금 푸는 질문만 강조한다
 function QuestionPane({ p }: { p: Problem }) {
+  const full = p.fullQuestion?.paragraphs?.filter((s) => s && s.trim())
+  const ask = p.question?.ask ?? ''
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         {p.examLabel} · {problemTitle(p)} · {p.points}점
       </p>
-      {p.question ? (
+      {full && full.length > 0 ? (
+        <div className="space-y-2 text-[13px] leading-relaxed text-foreground/90">
+          {full.map((s, i) => {
+            const current = isCurrentAsk(s, ask)
+            if (current) return <p key={i} className="font-medium text-foreground border-l-2 border-primary pl-2.5">{s}</p>
+            return <p key={i} className={isAskLine(s) ? 'font-medium text-foreground' : undefined}>{s}</p>
+          })}
+        </div>
+      ) : p.question ? (
         <>
           <div className="space-y-2 text-[13px] leading-relaxed text-foreground/90">
             {p.question.paragraphs.map((s, i) => <p key={i}>{s}</p>)}

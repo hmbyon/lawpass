@@ -27,6 +27,9 @@ export interface Problem {
   note?: string
   brief?: string[]
   question?: { paragraphs: string[]; ask: string }
+  // 시험지에 실린 그대로의 전체 설문(공통 사실관계 + 같은 문의 모든 소문항 질문). 풀이 화면에서 있으면 question 대신 이것을 보인다.
+  // 없는 카드는 예전처럼 question 만 보인다
+  fullQuestion?: { paragraphs: string[] }
   answer?: { source: string; blocks: Block[] }
   // 이 문항 모범답안이 인용한 판례번호, 원문 표기 그대로(v1.1). 정규화는 caseDigest.normalizeCaseNumber.
   // v1 데이터에는 없다 — 읽을 때 [] 로 채운다(lib/firebaseServices/caseStudy.ts)
