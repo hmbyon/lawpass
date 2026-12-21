@@ -833,6 +833,8 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 /** 카드 html 조각을 글자로만. 태그는 지우고(<br> 은 띄어쓰기) 흔한 엔티티를 되돌린다 — 화면에는 텍스트로만 넣는다 */
 export function htmlToText(html: string): string {
   return (html ?? '')
+    // 이스케이프된 밑줄·굵게 태그('&lt;u&gt;')는 글자로 남지 않게 뗀다(sanitizeCaseHtml 과 같은 데이터 문제)
+    .replace(/&lt;\/?(u|b)&gt;/gi, '')
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<[^>]*>/g, '')
     .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e: string) => ENTITIES[e])

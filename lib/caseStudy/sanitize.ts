@@ -56,6 +56,9 @@ function walk(node: Node): string {
 export function sanitizeCaseHtml(html: string): string {
   // DOMParser 가 없는 곳(서버 렌더)에서는 아무것도 그리지 않는다 — 걸러지지 않은 원문을 내보내지 않는다
   if (typeof DOMParser === 'undefined') return ''
+  // 카드 데이터에 밑줄·굵게 태그가 '&lt;u&gt;' 처럼 이스케이프된 채 들어온 것이 있다(형소 카드 등). 그대로 파싱하면 "<u>" 글자가
+  // 화면에 찍히므로 u·b 만 진짜 태그로 되돌린다. 그 밖의 '&lt;참조 판례&gt;' 같은 꺾쇠 글자는 그대로 글자로 남는다
+  html = html.replace(/&lt;(\/?)(u|b)&gt;/gi, '<$1$2>')
   const doc = new DOMParser().parseFromString(`<!doctype html><body>${html}`, 'text/html')
   return walk(doc.body)
 }
