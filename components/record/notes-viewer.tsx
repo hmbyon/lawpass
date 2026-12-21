@@ -7,8 +7,9 @@ import { sanitizeNote } from '@/lib/record/sanitizeNote'
 import { equalizeSpanRows } from '@/lib/record/tableRows'
 import {
   clampSpan, notePartsOf, noteSubjects, partLabel, isUntitledItem, alignClass, cellBgClass,
-  isBoxTable, tableSizeClass, examChipsOfItem, subsForExam, paragraphClass, paragraphPadding, paragraphFirstLineEm, splitTitleTag, isNumberedHeading, type NoteBlock, type NoteDoc, type NoteItem, type NotesIndex,
+  isBoxTable, tableSizeClass, itemPassesExamFilter, examChipsForFilter, subsForFilter, noteYearOptions, paragraphClass, paragraphPadding, paragraphFirstLineEm, splitTitleTag, isNumberedHeading, type NoteBlock, type NoteDoc, type NoteItem, type NotesIndex,
 } from '@/lib/record/notes'
+import { ExamFilterCards } from '@/components/case-study/exam-filter'
 
 export type TableBlock = Extract<NoteBlock, { t: 'table' }>
 
@@ -119,6 +120,9 @@ export function NotesViewer() {
   const [openId, setOpenId] = useState<string | null>(null)
   // 기출 항목에서 고른 회차 칩 (항목 id → 회차 키 하나). 없으면 소항목 전체
   const [examPick, setExamPick] = useState<Record<string, string>>({})
+  // 시험 유형·연도 필터 — 사례형 답안·목차와 같다. 비어 있으면 전체. 걸리면 기출 항목만, 통과하는 회차의 소항목만 보인다
+  const [kinds, setKinds] = useState<string[]>([])
+  const [years, setYears] = useState<string[]>([])
 
   const loadIndex = useCallback(() => {
     setIndex(undefined)
@@ -133,7 +137,9 @@ export function NotesViewer() {
   const curSubject = subject && subjects.includes(subject) ? subject : subjects[0] ?? null
   const parts = useMemo(() => (index && curSubject ? notePartsOf(index, curSubject) : []), [index, curSubject])
   const part = parts.find((p) => p.id === partId) ?? parts[0] ?? null
-  const items = part?.items ?? []
+  const allItems = part?.items ?? []
+  const items = useMemo(() => allItems.filter((it) => itemPassesExamFilter(it, kinds, years)), [allItems, kinds, years])
+  const yearOptions = useMemo(() => (index && curSubject ? noteYearOptions(index, curSubject) : []), [index, curSubject])
 
   const loadDoc = useCallback((id: string) => {
     setDocs((d) => ({ ...d, [id]: 'loading' }))
@@ -199,6 +205,8 @@ export function NotesViewer() {
         </div>
       )}
 
+      <ExamFilterCards kinds={kinds} setKinds={setKinds} years={years} setYears={setYears} yearOptions={yearOptions} />
+
       {partDocState === 'error' && part && (
         <p className="text-xs text-muted-foreground">
           {partLabel(part.part)} 문서를 불러오지 못했습니다 ·{' '}
@@ -208,7 +216,7 @@ export function NotesViewer() {
       {partDocState === null && <p className="text-xs text-muted-foreground">이 부의 문서가 아직 올라오지 않았습니다</p>}
 
       {items.length === 0 ? (
-        <p className="text-xs text-muted-foreground">항목이 없습니다</p>
+        <p className="text-xs text-muted-foreground">{allItems.length > 0 ? '조건에 맞는 항목이 없습니다' : '항목이 없습니다'}</p>
       ) : (
         <div className="space-y-2">
           {items.map((it) => {
@@ -230,7 +238,9 @@ export function NotesViewer() {
             }
             const open = openId === it.id
             const toggle = () => setOpenId(open ? null : it.id)
-            const picked = examPick[it.id]
+            // 필터에서 빠진 회차 칩을 고른 채 남아 있으면 고르지 않은 것으로 본다
+            const chips = examChipsForFilter(it, kinds, years)
+            const picked = chips.includes(examPick[it.id]) ? examPick[it.id] : undefined
             // 제목 끝 회차 괄호 "(14회, 7회 변시 / 26.10모)" 는 떼어 제목 옆 스티커들로 (표시 전용)
             const { text: titleText, tags: titleTags } = splitTitleTag(it.title)
             // 기출 항목의 회차 칩: 누르면 펼치고 그 회차 소항목만, 다시 누르면 해제(전체)
@@ -255,7 +265,7 @@ export function NotesViewer() {
                       {t}
                     </span>
                   ))}
-                  {examChipsOfItem(it).map((k) => (
+                  {chips.map((k) => (
                     <button key={k} type="button" aria-pressed={picked === k} onClick={() => pickExam(k)} className={chip(picked === k)}>
                       {k}
                     </button>
@@ -277,7 +287,7 @@ export function NotesViewer() {
                     ) : !body ? (
                       <p className="text-xs text-muted-foreground">본문을 찾지 못했습니다</p>
                     ) : (
-                      <ItemBody body={body} subs={subsForExam(body, it, picked)} />
+                      <ItemBody body={body} subs={subsForFilter(body, it, picked, kinds, years)} />
                     )}
                   </div>
                 )}

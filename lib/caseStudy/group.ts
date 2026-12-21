@@ -61,6 +61,40 @@ export function groupByChapter(cards: IndexCard[]): ChapterGroup[] {
   return out
 }
 
+// ── 시험 유형·연도 필터 (사례형 답안·목차와 기록형 정리본이 같이 쓴다) ─────────────────────────
+// 시험 유형 칩(복수 선택, 선택형과 같은 문구) → 색인 kind. 아무것도 안 고르거나 둘 다 고르면 전체(유사 포함)
+export const KIND_OF: Record<string, string> = { 변호사시험: '변시', 모의고사: '모의' }
+export const KIND_CHIPS = Object.keys(KIND_OF)
+
+// 회차의 연도. 색인에는 examLabel 이 없어 회차 값에서 읽는다(변시 11회 → 2022, 모의 '23.10' → 2023).
+// 연도를 못 읽는 회차(예: kind '유사')는 null — 연도를 하나라도 고르면 걸러진다
+export function examYear(kind: string, exam: number | string): string | null {
+  if (kind === '변시') return Number.isFinite(Number(exam)) ? String(2011 + Number(exam)) : null
+  const y = Number(String(exam).split('.')[0])
+  return kind === '모의' && Number.isFinite(y) && y > 0 ? String(2000 + y) : null
+}
+
+/** 유형·연도 필터가 걸려 있는가 (유형을 하나만 골랐거나 연도를 하나라도 골랐을 때) */
+export function isExamFilterOn(kinds: string[], years: string[]): boolean {
+  return years.length > 0 || (kinds.length > 0 && kinds.length < KIND_CHIPS.length)
+}
+
+/** 회차(kind, exam) 하나가 유형 AND 연도 필터를 통과하는가. 필터가 꺼져 있으면 모두 통과 */
+export function examPasses(kind: string, exam: number | string, kinds: string[], years: string[]): boolean {
+  const picked = kinds.map((k) => KIND_OF[k])
+  const allKinds = picked.length === 0 || picked.length === KIND_CHIPS.length
+  if (!allKinds && !picked.includes(kind)) return false
+  if (years.length === 0) return true
+  const y = examYear(kind, exam)
+  return !!y && years.includes(y)
+}
+
+/** 연도 칩 목록(최신순). 회차 목록에서 읽을 수 있는 연도만 */
+export function examYearOptions(exams: { kind: string; exam: number | string }[]): string[] {
+  const ys = exams.map((e) => examYear(e.kind, e.exam)).filter((y): y is string => !!y)
+  return [...new Set(ys)].sort((a, b) => Number(b) - Number(a))
+}
+
 export interface ExamGroup {
   key: string
   label: string

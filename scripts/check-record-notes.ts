@@ -13,7 +13,7 @@ import { parseCaseFile } from '../lib/caseStudy/parse'
 import {
   clampIndent, clampSpan, notePartsOf, noteSubjects, partLabel,
   sortedExamKeys, isUntitledItem, alignClass, cellBgClass, isBoxTable, tableSizeClass, isExamItem, examChipsOfItem,
-  subsForExam, paragraphClass, paragraphPadding, paragraphFirstLineEm, splitTitleTag, isNumberedHeading, type NoteBlock, type NotesIndex,
+  subsForExam, itemPassesExamFilter, examChipsForFilter, subsForFilter, noteYearOptions, paragraphClass, paragraphPadding, paragraphFirstLineEm, splitTitleTag, isNumberedHeading, type NoteBlock, type NotesIndex,
 } from '../lib/record/notes'
 import { decodeNoteFromStore, encodeNoteForStore } from '../lib/record/noteStorage'
 import type { NoteDoc } from '../lib/record/notes'
@@ -298,6 +298,24 @@ assert.deepEqual(subsForExam(examBody, examItem, null).map((s) => s.title), ['14
 assert.deepEqual(subsForExam(examBody, examItem, '변시 99').map((s) => s.title), ['14회', '2회', '24.6'], '맞는 소항목이 없는 키 → 빈 화면 대신 전부')
 assert.deepEqual(subsForExam({}, examItem, '변시 2'), [], '본문에 소항목이 없으면 빈 배열')
 
+// 유형·연도 필터 (변시 14회 = 2025, 변시 2회 = 2013, 모의 24.6 = 2024)
+const nonExamItem = { id: 'n', title: '이론' }
+assert.equal(itemPassesExamFilter(nonExamItem, [], []), true, '필터가 꺼져 있으면 모든 항목')
+assert.equal(itemPassesExamFilter(nonExamItem, [], ['2025']), false, '필터가 켜지면 기출 항목이 아닌 항목은 빠진다')
+assert.equal(itemPassesExamFilter(examItem, [], ['2025', '2024']), true)
+assert.equal(itemPassesExamFilter(examItem, [], ['2020']), false, '맞는 회차가 없으면 빠진다')
+assert.equal(itemPassesExamFilter(examItem, ['변호사시험', '모의고사'], []), true, '유형을 둘 다 고르면 필터 꺼짐')
+assert.deepEqual(examChipsForFilter(examItem, [], []), ['변시 2', '변시 14', '모의 24.6'], '필터 꺼짐 → 칩 전부')
+assert.deepEqual(examChipsForFilter(examItem, [], ['2025', '2024']), ['변시 14', '모의 24.6'], '연도 필터를 통과하는 칩만')
+assert.deepEqual(examChipsForFilter(examItem, ['모의고사'], []), ['모의 24.6'], '유형 필터')
+assert.deepEqual(subsForFilter(examBody, examItem, null, [], ['2025', '2024']).map((s) => s.title), ['14회', '24.6'], '필터를 통과하는 소항목만')
+assert.deepEqual(subsForFilter(examBody, examItem, '변시 14', [], ['2025', '2024']).map((s) => s.title), ['14회'], '칩까지 고르면 그 회차만')
+assert.deepEqual(subsForFilter(examBody, examItem, null, [], []).map((s) => s.title), ['14회', '2회', '24.6'], '필터 꺼짐 → subsForExam 과 같다')
+assert.deepEqual(subsForFilter(examBody, examItem, null, [], ['2020']).map((s) => s.title), ['14회', '2회', '24.6'], '맞는 소항목이 없으면 전부')
+const yearIndex: NotesIndex = { schema: 1, docs: [{ id: 'd', subject: '민사', part: 1, order: 1, items: [examItem, nonExamItem] }, { id: 'e', subject: '형사', part: 1, order: 1, items: [{ id: 'q', title: 't', subs: [{ title: 'a', exams: [exam('변시', '9')] }] }] }] }
+assert.deepEqual(noteYearOptions(yearIndex, '민사'), ['2025', '2024', '2013'], '그 과목 회차의 연도, 최신순')
+assert.deepEqual(noteYearOptions(yearIndex, '형사'), ['2020'], '다른 과목 회차는 섞이지 않는다')
+
 // 본문 문단의 내어쓰기·첫 줄 들여쓰기
 assert.deepEqual([paragraphClass({ hg: 1 }), paragraphClass({ fl: 1 }), paragraphClass({ hg: 1, fl: 1 }), paragraphClass({ hg: 2, fl: 'x' }), paragraphClass({})], ['note-hg', 'note-fl', 'note-hg note-fl', '', ''])
 assert.deepEqual([paragraphPadding({}), paragraphPadding({ ind: 2 }), paragraphPadding({ ind: 2, hg: 1 }), paragraphPadding({ ind: 9, hg: 1 }), paragraphPadding({ hg: true })], [0, 2.5, 3.75, 8.75, 0])
@@ -339,4 +357,4 @@ assert.deepEqual([isUntitledItem({ title: '' }), isUntitledItem({ title: '  ' })
 assert.deepEqual([alignClass('c'), alignClass('r'), alignClass('l'), alignClass(undefined)], ['text-center', 'text-right', '', ''])
 assert.deepEqual([cellBgClass('g1'), cellBgClass('g2'), cellBgClass('g3'), cellBgClass('x" onclick="'), cellBgClass(undefined)], ['note-bg-g1', 'note-bg-g2', '', '', ''])
 
-console.log('통과: sanitizeNote(차단·허용·DOMParser 없음), parseCaseFile(note·notesIndex, 기존 카드·_index 그대로), 회차 정렬·span/들여쓰기 범위, 기재례 박스·표 크기·기출 회차 칩·소항목 고르기, 문단 p·정렬·셀 배경·제목 없는 항목, sup·bx·문단 토큰·내어쓰기·제목 회차 꼬리표·번호 문단, 저장 형태(중첩 배열 없음·왕복·sz 유지·옛 형태·표 없음)')
+console.log('통과: sanitizeNote(차단·허용·DOMParser 없음), parseCaseFile(note·notesIndex, 기존 카드·_index 그대로), 회차 정렬·span/들여쓰기 범위, 기재례 박스·표 크기·기출 회차 칩·소항목 고르기·유형/연도 필터, 문단 p·정렬·셀 배경·제목 없는 항목, sup·bx·문단 토큰·내어쓰기·제목 회차 꼬리표·번호 문단, 저장 형태(중첩 배열 없음·왕복·sz 유지·옛 형태·표 없음)')

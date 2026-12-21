@@ -3,8 +3,10 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import type { CaseIndex, IndexCard, IndexProblem } from '@/lib/caseStudy/types'
 import { FilterChips } from '@/components/filter-chips'
+import { ExamFilterCards, LABEL, SECTION, smallBtn } from '@/components/case-study/exam-filter'
 import {
-  answerTarget, filterCards, groupByChapter, groupByExam, sortCards, type SubjectFilter,
+  answerTarget, examPasses, examYear, examYearOptions, filterCards, groupByChapter, groupByExam, isExamFilterOn, sortCards,
+  KIND_OF, KIND_CHIPS, type SubjectFilter,
 } from '@/lib/caseStudy/group'
 
 type SortMode = '진도별' | '회차별'
@@ -106,12 +108,6 @@ const TH = 'border border-border bg-muted px-2 py-1.5 text-left font-semibold te
 const TD = 'border border-border px-2 py-2 align-top max-sm:border-0 max-sm:p-0'
 const DASH = <span className="text-muted-foreground">—</span>
 
-// 필터 카드 — 사례형 CBT 실전(case-cbt)과 같은 클래스
-const SECTION = 'bg-card border border-border rounded-xl p-4 space-y-3'
-const LABEL = 'text-xs font-medium text-muted-foreground'
-const smallBtn = (on: boolean) =>
-  `text-[10px] px-2 py-0.5 rounded-full border transition-colors ${on ? 'border-primary text-primary' : 'border-border text-muted-foreground hover:text-foreground hover:border-primary/40'}`
-
 // 마지막 열(쪽수) 제목 — 과목마다 기준 교재가 다르다
 const TEXTBOOK: Record<string, string> = {
   민법: '송영곤', 민소: '송영곤', 상법: '공태용', 형법: '변사기', 형소: '변사기', 행정법: '핸드북', 헌법: '핸드북',
@@ -126,16 +122,7 @@ export const EXAM_SUBJECT_ORDER = ['공법', '형사법', '민사법']
 const examSubjectOf = (subject: string) => EXAM_SUBJECT[subject] ?? subject
 export const examSubjectRank = (s: string) => (EXAM_SUBJECT_ORDER.includes(s) ? EXAM_SUBJECT_ORDER.indexOf(s) : EXAM_SUBJECT_ORDER.length)
 
-// 회차별 유형·연도 토글. 색인에는 examLabel 이 없어 연도를 회차 값에서 읽는다(변시 11회 → 2022, 모의 '23.10' → 2023).
-// 연도를 못 읽는 회차(예: kind '유사')는 연도 '전체'에서만 보인다
-// 시험 유형 칩(복수 선택, 선택형과 같은 문구) → 색인 kind. 아무것도 안 고르거나 둘 다 고르면 전체(유사 포함)
-const KIND_OF: Record<string, string> = { 변호사시험: '변시', 모의고사: '모의' }
-const KIND_CHIPS = Object.keys(KIND_OF)
-export function examYear(kind: string, exam: number | string): string | null {
-  if (kind === '변시') return Number.isFinite(Number(exam)) ? String(2011 + Number(exam)) : null
-  const y = Number(String(exam).split('.')[0])
-  return kind === '모의' && Number.isFinite(y) && y > 0 ? String(2000 + y) : null
-}
+// 회차별 유형·연도 토글. 유형·연도 읽는 방법은 lib/caseStudy/group 의 examYear. 연도를 못 읽는 회차(예: kind '유사')는 연도 '전체'에서만 보인다
 // 회차 묶음 키 '{kind}|{exam}'
 function examOf(key: string): { kind: string; year: string | null } {
   const [kind, ...rest] = key.split('|')
@@ -180,11 +167,19 @@ export function CaseIndexView({ index, onOpen, onSolveGroup }: Props) {
     return [...seen.entries()]
   }, [index, subject])
   const showUnits = sort === '진도별' && unitOptions.length > 1
+  // 진도별에서도 유형·연도 필터를 쓴다: 걸리는 변시·모의 버튼만 남기고, 하나도 안 남는 카드는 뺀다(필터가 꺼져 있으면 그대로)
+  const filterOn = isExamFilterOn(kinds, years)
   const byChapter = useMemo(() => {
     if (sort !== '진도별') return []
     const picked = new Set(unitOptions.filter(([label]) => units.includes(label)).map(([, category]) => category))
-    return groupByChapter(picked.size > 0 ? cards.filter((c) => picked.has(c.category)) : cards)
-  }, [cards, sort, units, unitOptions])
+    const inUnits = picked.size > 0 ? cards.filter((c) => picked.has(c.category)) : cards
+    const shown = filterOn
+      ? inUnits
+          .map((c) => ({ ...c, problems: c.problems.filter((p) => examPasses(p.kind, p.exam, kinds, years)) }))
+          .filter((c) => c.problems.some((p) => p.kind === '변시' || p.kind === '모의'))
+      : inUnits
+    return groupByChapter(shown)
+  }, [cards, sort, units, unitOptions, filterOn, kinds, years])
   // 진도별 1단계 구획 = 과목. 카드가 과목 → 교재 순으로 정렬돼 있어 같은 과목의 분류는 연달아 나온다
   const bySubject = useMemo(() => {
     const out: { subject: string; categories: typeof byChapter }[] = []
@@ -197,11 +192,8 @@ export function CaseIndexView({ index, onOpen, onSolveGroup }: Props) {
     return out
   }, [byChapter])
   const allExams = useMemo(() => (sort === '회차별' ? groupByExam(cards) : []), [cards, sort])
-  const yearOptions = useMemo(
-    () => [...new Set(allExams.map((g) => examOf(g.key).year).filter((y): y is string => !!y))].sort((a, b) => Number(b) - Number(a)),
-    [allExams]
-  )
-  const allYearsSelected = yearOptions.length > 0 && yearOptions.every((y) => years.includes(y))
+  // 연도 칩은 과목·검색으로 걸러진 카드의 문항 회차에서 읽는다(진도별·회차별 공통)
+  const yearOptions = useMemo(() => examYearOptions(cards.flatMap((c) => c.problems)), [cards])
   // 한 회차 묶음은 유형·회차가 하나뿐이라 묶음 단위로 거른다 (유형 AND 연도)
   const byExam = allExams.filter((g) => {
     const e = examOf(g.key)
@@ -274,33 +266,7 @@ export function CaseIndexView({ index, onOpen, onSolveGroup }: Props) {
           <FilterChips options={unitOptions.map(([label]) => label)} selected={units} onChange={setUnits} />
         </div>
       )}
-      {sort === '회차별' && (
-        <>
-          <div className="bg-card border border-border rounded-xl p-4 space-y-2">
-            <label className={LABEL}>시험 유형 (복수 선택)</label>
-            <FilterChips options={KIND_CHIPS} selected={kinds} onChange={setKinds} />
-          </div>
-          {yearOptions.length > 0 && (
-            <div className={SECTION}>
-              <div className="flex items-center justify-between gap-2">
-                <label className={LABEL}>연도 (복수 선택)</label>
-                {/* 최근 N개년 — 사례형 CBT 실전과 같은 방식: 목록에 있는 연도 중 최근 N개 */}
-                <div className="flex flex-wrap justify-end gap-1.5">
-                  {[1, 3, 5].map((n) => (
-                    <button key={n} onClick={() => setYears(yearOptions.slice(0, n))} className={smallBtn(false)}>
-                      최근 {n}개년
-                    </button>
-                  ))}
-                  <button onClick={() => setYears(allYearsSelected ? [] : yearOptions)} className={smallBtn(allYearsSelected)}>
-                    전체
-                  </button>
-                </div>
-              </div>
-              <FilterChips options={yearOptions} selected={years} onChange={setYears} />
-            </div>
-          )}
-        </>
-      )}
+      <ExamFilterCards kinds={kinds} setKinds={setKinds} years={years} setYears={setYears} yearOptions={yearOptions} />
 
       {(cards.length === 0 || (sort === '회차별' && byExam.length === 0) || (sort === '진도별' && byChapter.length === 0)) && (
         <p className="text-center text-xs text-muted-foreground py-8">

@@ -7,6 +7,8 @@
  * 상대 경로만 쓴다 — check:* 스크립트(tsc CLI, 경로 별칭 없음)에서도 컴파일된다
  */
 
+import { examPasses, examYearOptions, isExamFilterOn } from '../caseStudy/group'
+
 export interface NoteExam {
   kind: '변시' | '모의'
   exam: string | number // '14', '24.6'
@@ -109,6 +111,40 @@ export function sortedExamKeys(exams: NoteExam[]): string[] {
 /** 항목 하나에 달린 회차 전부 (항목 + 소항목) */
 export function itemExams(item: NotesIndexItem): NoteExam[] {
   return [...(item.exams ?? []), ...(item.subs ?? []).flatMap((s) => s.exams ?? [])]
+}
+
+/** 그 과목 정리본에 나오는 연도 칩(최신순). 유형·연도 필터의 '최근 N개년' 기준이다 */
+export function noteYearOptions(index: NotesIndex, subject: string): string[] {
+  const exams = notePartsOf(index, subject).flatMap((d) => d.items.flatMap(itemExams))
+  return examYearOptions(exams.filter((e) => e && (e.kind === '변시' || e.kind === '모의')))
+}
+
+/** 유형·연도 필터를 통과하는 회차들 (필터가 꺼져 있으면 전부) */
+function passingExams(exams: NoteExam[] | undefined, kinds: string[], years: string[]): NoteExam[] {
+  return (exams ?? []).filter((e) => e && examPasses(e.kind, e.exam, kinds, years))
+}
+
+/** 필터가 켜졌을 때 보일 항목: 기출 항목이고 소항목 중 하나라도 필터를 통과한다. 필터가 꺼져 있으면 모든 항목 */
+export function itemPassesExamFilter(item: NotesIndexItem, kinds: string[], years: string[]): boolean {
+  if (!isExamFilterOn(kinds, years)) return true
+  return isExamItem(item) && (item.subs ?? []).some((s) => passingExams(s.exams, kinds, years).length > 0)
+}
+
+/** 기출 항목의 회차 칩 중 필터를 통과하는 것 (필터가 꺼져 있으면 examChipsOfItem 과 같다) */
+export function examChipsForFilter(item: NotesIndexItem, kinds: string[], years: string[]): string[] {
+  if (!isExamFilterOn(kinds, years)) return examChipsOfItem(item)
+  return isExamItem(item) ? sortedExamKeys((item.subs ?? []).flatMap((s) => passingExams(s.exams, kinds, years))) : []
+}
+
+/**
+ * 필터를 건 채 보일 소항목: 필터를 통과하는 회차가 달린 소항목만(회차 칩을 골랐으면 그 회차까지). 필터가 꺼져 있으면 subsForExam 과 같다.
+ * 맞는 소항목이 없으면(색인·본문이 어긋난 경우) 빈 화면 대신 subsForExam 으로 돌아간다
+ */
+export function subsForFilter<S>(body: { subs?: S[] }, item: NotesIndexItem, key: string | null | undefined, kinds: string[], years: string[]): S[] {
+  if (!isExamFilterOn(kinds, years)) return subsForExam(body, item, key)
+  const all = body.subs ?? []
+  const picked = all.filter((_, i) => passingExams(item.subs?.[i]?.exams, kinds, years).some((e) => !key || examKey(e) === key))
+  return picked.length > 0 ? picked : subsForExam(body, item, key)
 }
 
 /** 표 셀 colSpan/rowSpan — 정수 1~20 */

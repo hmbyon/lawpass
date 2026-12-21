@@ -7,13 +7,13 @@ import { auth } from '@/lib/firebase'
 import { fetchSubmittedCaseAttempts } from '@/lib/firebaseServices/caseAttempts'
 import { CASE_SUBJECT_LABEL, solvedProblemIds } from '@/lib/caseStudy/progress'
 import { fetchCaseCard, fetchCaseIndex } from '@/lib/firebaseServices/caseStudy'
-import { answerTarget, mockValue, sortCards } from '@/lib/caseStudy/group'
+import { answerTarget, examYear, mockValue, sortCards } from '@/lib/caseStudy/group'
 import { FilterChips } from '@/components/filter-chips'
 import { EXAM_MONTH_OPTIONS, examMonthLabel, type ExamMonthLabel } from '@/lib/questionSource'
 import { CaseSolve } from '@/components/case-study/case-solve'
 import { CaseErrorNotice } from '@/components/case-study/case-study-browse'
 import {
-  EXAM_SUBJECT, categoryLabel, examShort, examSubjectRank, examYear,
+  EXAM_SUBJECT, categoryLabel, examShort, examSubjectRank,
 } from '@/components/case-study/case-index-view'
 
 // 풀 수 있는 문항 하나. stub 은 답안이 있는 원본 문항(카드)으로 바꿔 한 번만 넣는다
