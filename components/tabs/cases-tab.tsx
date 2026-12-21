@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Question } from '@/lib/types'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { Question, WrongNote } from '@/lib/types'
+import { buildNoteMarks, summarizeMarks, type NoteMark } from '@/lib/caseMarks'
 import type { ExamType, Subject } from '@/lib/types'
 import { SUBJECT_UNITS } from '@/lib/units'
 import { getAppMode } from '@/lib/appMode'
@@ -33,6 +34,19 @@ import type { Problem } from '@/lib/caseStudy/types'
  * 없으므로, 재파싱 전에는 목록이 비어 보이는 것이 정상이다.
  */
 
+// 내가 객관식에서 남긴 틀림·헷갈림·찍음(문제 id → 표시). 카드·문항 버튼이 읽기만 한다
+const NoteMarksContext = createContext<Map<string, NoteMark>>(new Map())
+
+function MarkIcons({ mark }: { mark: NoteMark }) {
+  return (
+    <>
+      {mark.wrong && <span className="text-red-500">✗</span>}
+      {mark.confused && <span>🤔</span>}
+      {mark.guessed && <span>🎲</span>}
+    </>
+  )
+}
+
 function QuestionLine({
   q,
   caseNumber,
@@ -47,6 +61,7 @@ function QuestionLine({
   // 판례 조각을 먼저 보여주고 해설 전체는 눌러야 나온다. 이 화면에 온 이유가 그 판례이지
   // 문제 전체가 아니기 때문이다
   const [showAll, setShowAll] = useState(false)
+  const mark = useContext(NoteMarksContext).get(q.id)
   const mentions = useMemo(() => findCaseMentions(q, caseNumber), [q, caseNumber])
   const whole = useMemo(() => allExplanationText(q), [q])
   return (
@@ -61,6 +76,14 @@ function QuestionLine({
         }`}
       >
         {q.no}번
+        {mark && (
+          <span
+            className="ml-1 inline-flex gap-0.5"
+            title={[mark.wrong && '틀린 적 있음', mark.confused && '헷갈림 표시', mark.guessed && '찍음 표시'].filter(Boolean).join(' · ')}
+          >
+            <MarkIcons mark={mark} />
+          </span>
+        )}
       </button>
       {open && (
         <div className="mt-1.5 mb-1 p-2.5 rounded-lg bg-muted/50 border border-border space-y-2 text-xs">
@@ -476,6 +499,9 @@ function CaseCard({
   const hasCaseStudy = caseStudySources.length > 0
   const hasRecord = recordSources.length > 0
   const hasObjective = showObjective && group.questions.length > 0
+  // 이 판례를 인용한 문제 중 내가 틀리거나 헷갈림·찍음으로 표시한 문제 수 (선택형 출처에서만)
+  const noteMarks = useContext(NoteMarksContext)
+  const markSummary = useMemo(() => (showObjective ? summarizeMarks(group.questions, noteMarks) : null), [showObjective, group.questions, noteMarks])
   // 출제 횟수는 소스별로 ("선택형 3 · 사례형 2", 0 은 생략). 통합 화면이 아니면 예전 표기
   const countLabel = unified
     ? [
@@ -533,6 +559,19 @@ function CaseCard({
         <span className="text-foreground">{group.caseNumber}</span>
         {group.otherSummaries > 0 && ` · 다른 요약 ${group.otherSummaries}가지`}
       </p>
+      {markSummary && (
+        <div className="flex flex-wrap gap-1.5 text-[11px]">
+          {markSummary.wrong > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full border border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400">✗ 틀림 {markSummary.wrong}</span>
+          )}
+          {markSummary.confused > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400">🤔 헷갈림 {markSummary.confused}</span>
+          )}
+          {markSummary.guessed > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400">🎲 찍음 {markSummary.guessed}</span>
+          )}
+        </div>
+      )}
       </div>
 
       {expanded && (
@@ -642,8 +681,11 @@ export function CasesTab({
   caseIndex,
   caseIndexError = false,
   onOpenCaseCard,
+  wrongNotes = [],
 }: {
   questions: Question[]
+  // 내 오답노트. 기출판례에 틀림·헷갈림·찍음 표시를 붙이는 데만 쓴다(읽기 전용)
+  wrongNotes?: WrongNote[]
   // 사례형 색인. 없으면(불러오는 중·실패·로그인 전) 예전과 똑같은 선택형 판례 화면이다
   caseIndex?: CaseIndex | null
   caseIndexError?: boolean
@@ -651,6 +693,7 @@ export function CasesTab({
   onOpenCaseCard?: (cardId: string, problemId: string) => void
 }) {
   const digest = useMemo(() => buildUnifiedCaseDigest(questions, caseIndex), [questions, caseIndex])
+  const noteMarks = useMemo(() => buildNoteMarks(wrongNotes), [wrongNotes])
   // 사례형 출처가 실제로 하나라도 있을 때만 출처 칩·소스별 횟수를 켠다.
   // v1 색인(문항 cases 없음)이나 색인 없음이면 화면이 예전과 한 글자도 다르지 않다
   const unified = useMemo(() => digest.groups.some((g) => g.counts.caseStudy > 0 || g.counts.record > 0), [digest.groups])
@@ -704,6 +747,8 @@ export function CasesTab({
   // 즐겨찾기. 저장소는 브라우저라 마운트 뒤에 읽는다(서버 렌더와 첫 화면을 맞추려는 것)
   const [favs, setFavs] = useState<Set<string>>(() => new Set())
   const [onlyFav, setOnlyFav] = useState(false)
+  // "내가 표시한 것만 보기": 내가 틀리거나 헷갈림·찍음으로 표시한 문제가 인용한 판례만
+  const [onlyMarked, setOnlyMarked] = useState(false)
   useEffect(() => {
     setFavs(readFavoriteCases(getAppMode()))
   }, [])
@@ -728,11 +773,13 @@ export function CasesTab({
   const searchedAll = useMemo(() => searchCases(scoped, query), [scoped, query])
   // "즐겨찾기만"을 켜면 즐겨찾은 판례만 남긴다. 선고 시기(최근 N년)는 적용하지 않는다 —
   // 내가 골라 둔 판례가 기간 밖이라고 사라지면 즐겨찾기의 뜻이 없다
-  const searched = useMemo(
-    () => (onlyFav ? searchedAll.filter((g) => favs.has(g.key)) : searchedAll),
-    [searchedAll, onlyFav, favs]
-  )
-  const effectiveYears = onlyFav ? null : years
+  const searched = useMemo(() => {
+    let list = onlyFav ? searchedAll.filter((g) => favs.has(g.key)) : searchedAll
+    if (onlyMarked) list = list.filter((g) => g.questions.some((q) => noteMarks.has(q.id)))
+    return list
+  }, [searchedAll, onlyFav, favs, onlyMarked, noteMarks])
+  // 즐겨찾기·내 표시로 모아 볼 때는 내가 골라 둔 것이 기간 밖이라고 사라지면 뜻이 없다
+  const effectiveYears = onlyFav || onlyMarked ? null : years
   const inRange = useMemo(
     () => filterCases(searched, { years: effectiveYears, subjects, units, examTypes, examMonths, examYears, now, origin: effectiveOrigin }),
     [searched, effectiveYears, subjects, units, examTypes, examMonths, examYears, now, effectiveOrigin]
@@ -747,11 +794,12 @@ export function CasesTab({
     const shown = (o: CaseOrigin) => {
       const sc = filterCases(digest.groups, { subjects, units, examTypes, examMonths, examYears, now, origin: o })
       const se = searchCases(sc, query)
-      const fv = onlyFav ? se.filter((g) => favs.has(g.key)) : se
+      let fv = onlyFav ? se.filter((g) => favs.has(g.key)) : se
+      if (onlyMarked) fv = fv.filter((g) => g.questions.some((q) => noteMarks.has(q.id)))
       return filterCases(fv, { years: effectiveYears, subjects, units, examTypes, examMonths, examYears, now, origin: o }).length
     }
     return { all: shown('all'), objective: shown('objective'), caseStudy: shown('caseStudy'), record: shown('record') }
-  }, [unified, digest.groups, subjects, units, examTypes, examMonths, examYears, now, query, onlyFav, favs, effectiveYears])
+  }, [unified, digest.groups, subjects, units, examTypes, examMonths, examYears, now, query, onlyFav, favs, onlyMarked, noteMarks, effectiveYears])
   // 사례형 출처가 칩·필터 후보에 보태질 때(선택형 칩이면 예전과 같게 보태지 않는다)
   const caseStudyPool = useMemo(
     () =>
@@ -863,6 +911,7 @@ export function CasesTab({
   }
 
   return (
+    <NoteMarksContext.Provider value={noteMarks}>
     <div className="space-y-4 max-w-2xl mx-auto">
       <div>
         <h2 className="text-lg font-bold text-foreground mb-1">기출판례</h2>
@@ -921,6 +970,22 @@ export function CasesTab({
                 {onlyFav ? '★' : '☆'} 즐겨찾기만 보기 ({favs.size})
               </button>
               {onlyFav && <span className="text-[11px] text-muted-foreground">선고 시기와 상관없이 모아 봐요</span>}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setOnlyMarked((v) => !v)}
+                aria-pressed={onlyMarked}
+                className={`text-xs px-3 py-1 rounded-full border transition-colors ${
+                  onlyMarked
+                    ? 'border-red-500 bg-red-500/10 text-red-600 dark:text-red-400'
+                    : 'border-border text-muted-foreground hover:text-foreground hover:border-red-500/50'
+                }`}
+              >
+                ✗ 내가 표시한 것만 보기 ({noteMarks.size}문제)
+              </button>
+              {onlyMarked && <span className="text-[11px] text-muted-foreground">틀림·헷갈림·찍음 문제가 인용한 판례예요</span>}
             </div>
 
             <div className="flex items-center justify-between gap-2">
@@ -1196,7 +1261,9 @@ export function CasesTab({
                   ? '검색 결과가 없습니다'
                   : onlyFav && favs.size === 0
                     ? '즐겨찾기한 판례가 없습니다. 판례 카드 왼쪽의 ☆를 눌러 추가하세요'
-                    : '고른 조건에 해당하는 판례가 없습니다'}
+                    : onlyMarked && noteMarks.size === 0
+                      ? '틀리거나 헷갈림·찍음으로 표시한 문제가 아직 없습니다'
+                      : '고른 조건에 해당하는 판례가 없습니다'}
               </p>
             )}
             {bySubject
@@ -1247,5 +1314,6 @@ export function CasesTab({
         </>
       )}
     </div>
+    </NoteMarksContext.Provider>
   )
 }

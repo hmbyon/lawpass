@@ -669,6 +669,7 @@ export function AppShell({ user }: Props) {
             caseIndex={caseIndex?.mode === mode ? caseIndex.index : undefined}
             caseIndexError={caseIndex?.mode === mode && caseIndex.error}
             onOpenCaseCard={openCaseCard}
+            wrongNotes={wrongNotes}
           />
         </main>
       )}
