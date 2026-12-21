@@ -7,6 +7,7 @@ import type { ExamType, Subject } from '@/lib/types'
 import { SUBJECT_UNITS } from '@/lib/units'
 import { getAppMode } from '@/lib/appMode'
 import { readFavoriteCases, writeFavoriteCases } from '@/lib/caseFavorites'
+import { readSeenCases, writeSeenCases } from '@/lib/caseSeen'
 import { FilterChips } from '@/components/filter-chips'
 import { SubItemList } from '@/components/quiz/sub-item-list'
 import { isAnswerLabel } from '@/lib/answers'
@@ -467,6 +468,8 @@ function CaseCard({
   onOpen,
   favorite,
   onToggleFavorite,
+  seen,
+  onToggleSeen,
   origin,
   unified,
   onOpenCaseCard,
@@ -480,6 +483,9 @@ function CaseCard({
   onOpen: (id: string | null) => void
   favorite: boolean
   onToggleFavorite: (key: string) => void
+  // 훑어본 판례 체크("봤어요"). 체크하면 카드를 흐리게 해서 안 본 것과 구분한다
+  seen: boolean
+  onToggleSeen: (key: string) => void
   // 출처 칩. 사례형 칩이면 선택형 출처는 접어 두고, 선택형 칩이면 예전 카드와 같다
   origin: CaseOrigin
   // 사례형 출처가 하나라도 있는 통합 화면인가. 아니면 카드가 예전과 한 글자도 다르지 않다
@@ -511,7 +517,7 @@ function CaseCard({
       ].filter(Boolean).join(' · ')
     : `${group.count}회 출제`
   return (
-    <div className="bg-card border border-border rounded-xl p-3.5 space-y-2">
+    <div className={`bg-card border border-border rounded-xl p-3.5 space-y-2 transition-opacity ${seen ? 'opacity-60' : ''}`}>
       {/* 헤더(요지·횟수·판례번호 줄)를 누르면 펼치고 접는다. 키보드는 오른쪽 ▸/▾ 버튼이 맡는다(aria-expanded).
           별은 헤더 클릭으로 번지지 않게 막는다 */}
       <div className="space-y-2 cursor-pointer" onClick={onToggleExpand}>
@@ -531,6 +537,24 @@ function CaseCard({
           }`}
         >
           {favorite ? '★' : '☆'}
+        </button>
+        {/* 봤어요 체크. 판례가 많아서 훑고 넘어간 것을 표시해 두는 용도다 */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggleSeen(group.key)
+          }}
+          aria-pressed={seen}
+          aria-label={seen ? '봤어요 해제' : '봤어요 체크'}
+          title={seen ? '봤어요 해제' : '봤어요 체크'}
+          className={`shrink-0 w-[18px] h-[18px] -mt-0.5 rounded border text-[12px] leading-none flex items-center justify-center transition-colors ${
+            seen
+              ? 'bg-emerald-500 border-emerald-500 text-white'
+              : 'border-muted-foreground/40 text-transparent hover:border-emerald-500'
+          }`}
+        >
+          ✓
         </button>
         {group.summary ? (
           <p className="flex-1 text-sm text-foreground leading-relaxed">{group.summary}</p>
@@ -749,6 +773,20 @@ export function CasesTab({
   const [onlyFav, setOnlyFav] = useState(false)
   // "내가 표시한 것만 보기": 내가 틀리거나 헷갈림·찍음으로 표시한 문제가 인용한 판례만
   const [onlyMarked, setOnlyMarked] = useState(false)
+  // 봤어요 체크. 즐겨찾기처럼 마운트 뒤에 브라우저 저장소에서 읽는다
+  const [seen, setSeen] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    setSeen(readSeenCases(getAppMode()))
+  }, [])
+  function toggleSeen(key: string) {
+    setSeen((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      writeSeenCases(getAppMode(), next)
+      return next
+    })
+  }
   useEffect(() => {
     setFavs(readFavoriteCases(getAppMode()))
   }, [])
@@ -1285,13 +1323,13 @@ export function CasesTab({
                         openId={openId}
                         onOpen={setOpenId}
                         favorite={favs.has(g.key)}
-                        onToggleFavorite={toggleFavorite} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)}
+                        onToggleFavorite={toggleFavorite} seen={seen.has(g.key)} onToggleSeen={toggleSeen} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)}
                       />
                     ))}
                   </div>
                 ))
               : dated.map((g) => (
-                  <CaseCard key={g.key} group={g} allQuestions={questions} openId={openId} onOpen={setOpenId} favorite={favs.has(g.key)} onToggleFavorite={toggleFavorite} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)} />
+                  <CaseCard key={g.key} group={g} allQuestions={questions} openId={openId} onOpen={setOpenId} favorite={favs.has(g.key)} onToggleFavorite={toggleFavorite} seen={seen.has(g.key)} onToggleSeen={toggleSeen} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)} />
                 ))}
           </div>
 
@@ -1307,7 +1345,7 @@ export function CasesTab({
                 </span>
               </p>
               {undated.map((g) => (
-                <CaseCard key={g.key} group={g} allQuestions={questions} openId={openId} onOpen={setOpenId} favorite={favs.has(g.key)} onToggleFavorite={toggleFavorite} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)} />
+                <CaseCard key={g.key} group={g} allQuestions={questions} openId={openId} onOpen={setOpenId} favorite={favs.has(g.key)} onToggleFavorite={toggleFavorite} seen={seen.has(g.key)} onToggleSeen={toggleSeen} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)} />
               ))}
             </div>
           )}
