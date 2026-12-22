@@ -160,6 +160,11 @@ export function NoteQuestionView({ note, onChanged }: { note: WrongNote; onChang
                   })}
                 </div>
               )}
+              {subChoices?.tail && (
+                <span ref={fieldRef('sub_tail')} className="mt-2 block text-xs leading-relaxed text-foreground whitespace-pre-wrap select-text">
+                  {renderHighlighted(subChoices.tail, 'sub_tail', highlights, removeHighlight)}
+                </span>
+              )}
             </div>
 
             {/* 선지 */}

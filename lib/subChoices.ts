@@ -41,6 +41,22 @@ export const OX_CHAR_CLASS = 'OoXx○◯〇×✕✗ＯＸ'
 export interface SubChoice {
   stem: string
   items: { label: string; text: string }[]
+  // 마지막 보기(ㄹ) 뒤에 이어지는 <보기 2> 같은 두 번째 보기 묶음. 마지막 항목 본문에 흡수되지 않게 따로 뗀다
+  tail?: string
+}
+
+// 마지막 보기 항목 본문 안에 줄 머리의 "<보기 N>"이 있으면 거기서부터를 떼어 낸다.
+// (<보기 1>의 ㄱㄴㄷㄹ 다음에 <보기 2>의 ⒶⒷⒸⒹ가 오는 문제가 ㄹ 항목 하나로 뭉쳐 보이던 것)
+const TAIL_MARKER = /\n[ \t]*(?=<[ \t]*보기[ \t]*\d+[ \t]*>)/
+function splitTail(items: { label: string; text: string }[]): { items: { label: string; text: string }[]; tail?: string } {
+  const last = items[items.length - 1]
+  if (!last) return { items }
+  const m = TAIL_MARKER.exec(last.text)
+  if (!m) return { items }
+  const body = last.text.slice(0, m.index).trim()
+  const tail = last.text.slice(m.index + m[0].length).trim()
+  if (!body || !tail) return { items }
+  return { items: [...items.slice(0, -1), { ...last, text: body }], tail }
 }
 
 export function parseSubChoices(passage: string): SubChoice | null {
@@ -71,7 +87,9 @@ export function parseSubChoices(passage: string): SubChoice | null {
       .trim()
     if (text) items.push({ label: markers[i].label, text })
   }
-  return items.length >= 2 ? { stem, items } : null
+  if (items.length < 2) return null
+  const split = splitTail(items)
+  return { stem, ...split }
 }
 
 
@@ -103,7 +121,7 @@ export function stemForSubItems(passage: string, items: { label: string; text: s
 export function resolveSubChoices(q: Question): SubChoice | null {
   if (q.subItems?.length) {
     const items = q.subItems.map((it) => ({ label: it.label, text: it.text }))
-    return { stem: stemForSubItems(q.passage, items), items }
+    return { stem: stemForSubItems(q.passage, items), ...splitTail(items) }
   }
   return parseSubChoices(q.passage)
 }

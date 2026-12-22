@@ -1012,6 +1012,16 @@ function StudyBulkPreview({
           </div>
         )}
 
+        {/* <보기 1>의 ㄱㄴㄷㄹ 뒤에 이어지는 <보기 2> */}
+        {subChoices?.tail && (
+          <p
+            ref={(el) => { fieldRefs.current['sub_tail'] = el }}
+            className="text-sm leading-relaxed text-foreground whitespace-pre-wrap select-text"
+          >
+            {renderHighlighted(subChoices.tail, 'sub_tail', highlights, removeHighlight)}
+          </p>
+        )}
+
         {/* 선지 (1~5번) */}
         <div className="space-y-2">
           {q.choices.map((c) => {
