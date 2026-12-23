@@ -8,7 +8,7 @@
  * 상대 경로만 쓴다 — check:* 스크립트(tsc CLI, 경로 별칭 없음)에서도 컴파일된다
  */
 import { decodeRows, encodeRows } from './noteStorage'
-import type { NoteCell, NoteExam } from './notes'
+import type { NoteBlock, NoteCell, NoteExam } from './notes'
 
 // 색인 문서 없이 이 일곱을 읽는다. 아직 안 올린 묶음은 건너뛴다
 export const RECORD_CARD_DOC_IDS = [
@@ -25,6 +25,7 @@ export interface RecordCard {
   parties: string // 당사자 설명 html
   rows: NoteCell[][] // 정답 표
   tailH?: string // 공통 청구취지(소송비용·가집행) html
+  textbook?: { source: string; blocks: NoteBlock[] } // 교재 모범답안(글) — 정답 표와 전환해서 본다
   subject?: string // 읽을 때 묶음 문서의 subject 를 붙인다(데이터 파일에는 없다)
 }
 

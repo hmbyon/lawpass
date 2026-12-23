@@ -13,7 +13,7 @@ import {
 } from '@/lib/record/drillProgress'
 import { EXAM_MONTH_OPTIONS, type ExamMonthLabel } from '@/lib/questionSource'
 import { FilterChips } from '@/components/filter-chips'
-import { NoteTable, type TableBlock } from '@/components/record/notes-viewer'
+import { Blocks, NoteTable, chip, type TableBlock } from '@/components/record/notes-viewer'
 import { AnswerMemo } from '@/components/answer-memo'
 import { AnswerPad, AnswerPadButton, padShiftStyle, useAnswerPad } from '@/components/answer-pad'
 
@@ -118,6 +118,8 @@ export function DrillView({
 
   // 풀이 중인 묶음 (카드 id 순서·위치·정답 펼침·이번 묶음 채점)
   const [session, setSession] = useState<{ ids: string[]; pos: number; revealed: boolean; marks: Record<string, DrillMark> } | null>(null)
+  // 정답 화면에서 교재 답안(글)과 정리 표 중 무엇을 볼지 — 교재 답안이 있는 카드는 그것부터 보인다
+  const [ansView, setAnsView] = useState<'textbook' | 'table'>('textbook')
   // 영구 그림판(선학습과 같은 것) — 지금 풀고 있는 카드에 붙는다
   const pad = useAnswerPad()
   const [text, setText] = useState('')
@@ -417,15 +419,28 @@ export function DrillView({
                         <span className="ml-auto">{button}</span>
                       </div>
                       {panel}
-                      <div className="record-note">
-                        <AnswerTable card={card} />
-                        {card.tailH && (
-                          <div className="pt-2 space-y-1">
-                            <p className={LABEL}>공통 청구취지(소송비용 등)</p>
-                            <NoteHtml html={card.tailH} />
-                          </div>
-                        )}
-                      </div>
+                      {card.textbook && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button className={chip(ansView === 'textbook')} onClick={() => setAnsView('textbook')}>교재 답안</button>
+                          <button className={chip(ansView === 'table')} onClick={() => setAnsView('table')}>정리 표</button>
+                        </div>
+                      )}
+                      {card.textbook && ansView === 'textbook' ? (
+                        <div className="record-note space-y-1">
+                          <Blocks blocks={card.textbook.blocks} />
+                          <p className="pt-2 text-xs text-muted-foreground">출처: {card.textbook.source}</p>
+                        </div>
+                      ) : (
+                        <div className="record-note">
+                          <AnswerTable card={card} />
+                          {card.tailH && (
+                            <div className="pt-2 space-y-1">
+                              <p className={LABEL}>공통 청구취지(소송비용 등)</p>
+                              <NoteHtml html={card.tailH} />
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </AnswerMemo>

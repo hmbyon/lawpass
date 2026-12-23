@@ -68,7 +68,7 @@ export function NoteTable({ b }: { b: TableBlock }) {
 }
 
 // 정리본 html 은 sanitizeNote 출력만 dangerouslySetInnerHTML 에 넣는다
-function Blocks({ blocks }: { blocks: NoteBlock[] }) {
+export function Blocks({ blocks }: { blocks: NoteBlock[] }) {
   return (
     <>
       {(blocks ?? []).map((b, i) =>
