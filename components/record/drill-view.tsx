@@ -1,10 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { auth } from '@/lib/firebase'
 import { getAppMode } from '@/lib/appMode'
 import { fetchAllRecordCards } from '@/lib/firebaseServices/caseStudy'
-import { fetchDrillResults, saveDrillResult } from '@/lib/firebaseServices/recordDrill'
+import { fetchDrillAnswer, fetchDrillResults, saveDrillAnswer, saveDrillResult, type DrillAnswer } from '@/lib/firebaseServices/recordDrill'
 import { sanitizeNote } from '@/lib/record/sanitizeNote'
 import { cardsWithSubject, type RecordCard } from '@/lib/record/cardStorage'
 import {
@@ -45,6 +45,27 @@ const btn = 'text-xs border border-border rounded-lg px-2.5 py-1 transition-colo
 const primaryBtn = 'text-xs font-semibold rounded-lg px-3 py-1 bg-primary text-primary-foreground'
 const TEXTAREA =
   'w-full resize-y rounded-lg border border-border bg-card px-3 py-2 text-[13px] leading-relaxed text-foreground focus:outline-none focus:border-primary/50'
+
+// 쓴 답안의 이 기기 사본. 키에 uid 를 넣어 계정을 바꿔도 남의 답안을 보이지 않게 한다(사례형 임시저장과 같은 방식)
+const answerKey = (uid: string | null, mode: string, cardId: string) => `lawpass_record_answer_${uid ?? 'guest'}_${mode}_${cardId}`
+function readLocalAnswer(uid: string | null, mode: string, cardId: string): DrillAnswer | null {
+  try {
+    const raw = localStorage.getItem(answerKey(uid, mode, cardId))
+    if (!raw) return null
+    const d = JSON.parse(raw) as Partial<DrillAnswer>
+    return { text: typeof d.text === 'string' ? d.text : '', at: typeof d.at === 'number' ? d.at : 0 }
+  } catch {
+    return null
+  }
+}
+function writeLocalAnswer(uid: string | null, mode: string, cardId: string, rec: DrillAnswer) {
+  try {
+    localStorage.setItem(answerKey(uid, mode, cardId), JSON.stringify(rec))
+  } catch {
+    // 저장소가 막혀 있어도 원격 저장은 계속한다
+  }
+}
+const ANSWER_SAVE_MS = 1500
 
 // 정답 표 — 정리본 열람의 표(NoteTable)를 그대로 쓴다. 블록 객체를 카드마다 고정해 행 높이 맞춤이 매 렌더 다시 돌지 않게 한다
 function AnswerTable({ card }: { card: RecordCard }) {
@@ -100,6 +121,76 @@ export function DrillView({
   // 영구 그림판(선학습과 같은 것) — 지금 풀고 있는 카드에 붙는다
   const pad = useAnswerPad()
   const [text, setText] = useState('')
+  // 쓴 답안 저장 — 카드마다. 글자를 칠 때마다 이 기기에 남기고, 멈춘 뒤 잠깐 있다가 로그인했으면 서버에도 저장한다
+  const [answerSave, setAnswerSave] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const currentId = session ? session.ids[session.pos] ?? null : null
+  const pendingAnswer = useRef<{ cardId: string; text: string } | null>(null)
+  const answerTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const typedSinceLoad = useRef(false)
+
+  const persistAnswer = useCallback(async (cardId: string, value: string) => {
+    const uid = auth.currentUser?.uid ?? null
+    const mode = getAppMode()
+    const rec = { text: value, at: Date.now() }
+    writeLocalAnswer(uid, mode, cardId, rec)
+    if (!uid) {
+      setAnswerSave('saved')
+      return
+    }
+    setAnswerSave('saving')
+    try {
+      await saveDrillAnswer(uid, mode, cardId, rec)
+      setAnswerSave('saved')
+    } catch {
+      setAnswerSave('error')
+    }
+  }, [])
+
+  // 카드가 바뀌면 그 카드에 저장해 둔 답안을 불러오고, 떠날 때는 아직 못 보낸 글을 마저 저장한다
+  useEffect(() => {
+    if (!currentId) return
+    typedSinceLoad.current = false
+    setAnswerSave('idle')
+    const uid = auth.currentUser?.uid ?? null
+    const mode = getAppMode()
+    const local = readLocalAnswer(uid, mode, currentId)
+    setText(local?.text ?? '')
+    let cancelled = false
+    if (uid) {
+      fetchDrillAnswer(uid, mode, currentId)
+        .then((remote) => {
+          if (cancelled || typedSinceLoad.current || !remote) return
+          if (!local || remote.at > local.at) setText(remote.text)
+        })
+        .catch(() => {})
+    }
+    return () => {
+      cancelled = true
+      if (answerTimer.current) {
+        clearTimeout(answerTimer.current)
+        answerTimer.current = null
+      }
+      const p = pendingAnswer.current
+      pendingAnswer.current = null
+      if (p) void persistAnswer(p.cardId, p.text)
+    }
+  }, [currentId, persistAnswer])
+
+  function onAnswerChange(value: string) {
+    setText(value)
+    if (!currentId) return
+    typedSinceLoad.current = true
+    writeLocalAnswer(auth.currentUser?.uid ?? null, getAppMode(), currentId, { text: value, at: Date.now() })
+    pendingAnswer.current = { cardId: currentId, text: value }
+    if (answerTimer.current) clearTimeout(answerTimer.current)
+    answerTimer.current = setTimeout(() => {
+      const p = pendingAnswer.current
+      pendingAnswer.current = null
+      answerTimer.current = null
+      if (p) void persistAnswer(p.cardId, p.text)
+    }, ANSWER_SAVE_MS)
+  }
+  const answerSaveLabel = answerSave === 'saving' ? '저장 중…' : answerSave === 'saved' ? '저장됨' : answerSave === 'error' ? '저장 실패' : ''
 
   const load = useCallback(() => {
     setCards(undefined)
@@ -294,13 +385,16 @@ export function DrillView({
             <div className="space-y-1">
               <div className="flex items-center">
                 <label className={LABEL}>내 답안</label>
-                <span className="ml-auto tabular-nums text-[11px] text-muted-foreground">{text.length}자</span>
+                <span className="ml-auto tabular-nums text-[11px] text-muted-foreground">
+                  {answerSaveLabel && <span className={`mr-2 ${answerSave === 'error' ? 'text-red-400' : ''}`}>{answerSaveLabel}</span>}
+                  {text.length}자
+                </span>
               </div>
               <textarea
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => onAnswerChange(e.target.value)}
                 rows={8}
-                placeholder="답안을 적어 보세요 (저장되지 않습니다)"
+                placeholder="답안을 적어 보세요 (자동으로 저장됩니다)"
                 className={TEXTAREA}
               />
             </div>
