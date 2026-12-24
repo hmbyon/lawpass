@@ -11,7 +11,9 @@ import { FilterChips } from '@/components/filter-chips'
 import { ExamFilterCards, LABEL, SECTION } from '@/components/case-study/exam-filter'
 import { AnswerMemo } from '@/components/answer-memo'
 import { chip } from '@/components/record/notes-viewer'
+import { AnswerPad, AnswerPadButton, padShiftStyle, useAnswerPad } from '@/components/answer-pad'
 import { CardAnswerBody, NoteHtml } from '@/components/record/drill-view'
+import { HighlightedTextbook } from '@/components/record/textbook-highlight'
 
 type SortMode = '회차별' | '과목별'
 
@@ -72,6 +74,8 @@ export function RecordBrowse({ isAdmin, active }: { isAdmin: boolean; active: bo
   // 교재 답안이 있는 카드는 그것부터 보인다(문제 풀기의 정답 화면과 같다)
   const [ansView, setAnsView] = useState<'textbook' | 'table'>('textbook')
   const listScroll = useRef(0)
+  // 영구 그림판(필기) — 문제 풀기·사례형과 같은 것. 카드마다 같은 키(record-card:{id})라 문제 풀기에서 쓴 필기도 여기서 보인다
+  const pad = useAnswerPad()
 
   const load = useCallback(() => {
     setCards(undefined)
@@ -173,10 +177,11 @@ export function RecordBrowse({ isAdmin, active }: { isAdmin: boolean; active: bo
   // ── 카드 한 장 — 정답만 ──────────────────────────────────
   if (open) {
     return (
-      <div className="case-study space-y-5 max-w-2xl mx-auto">
+      <div className="case-study space-y-5 max-w-2xl mx-auto" style={padShiftStyle(pad, false)}>
         <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
           <button onClick={back} className={`${BTN} text-muted-foreground`}>← 목록</button>
           <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{cardName(open)}</span>
+          <AnswerPadButton pad={pad} padKey={active ? open.id : null} />
           <span className="tabular-nums text-sm font-semibold text-foreground">
             {pos + 1} / {shown.length}
           </span>
@@ -206,7 +211,15 @@ export function RecordBrowse({ isAdmin, active }: { isAdmin: boolean; active: bo
                   <button className={chip(ansView === 'table')} onClick={() => setAnsView('table')}>정리 표</button>
                 </div>
               )}
-              <CardAnswerBody card={open} view={ansView} />
+              {/* 교재 답안은 형광펜·✨ 펜 자동표시(영구)를 쓸 수 있게 따로 그린다. 정리 표는 표 그대로 */}
+              {open.textbook && ansView === 'textbook' ? (
+                <div className="record-note space-y-1">
+                  <HighlightedTextbook cardId={open.id} blocks={open.textbook.blocks} />
+                  <p className="pt-2 text-xs text-muted-foreground">출처: {open.textbook.source}</p>
+                </div>
+              ) : (
+                <CardAnswerBody card={open} view={ansView} />
+              )}
             </div>
           )}
         </AnswerMemo>
@@ -215,6 +228,8 @@ export function RecordBrowse({ isAdmin, active }: { isAdmin: boolean; active: bo
           <span className="ml-auto" />
           <button className={BTN} disabled={!next} onClick={moveTo(next)}>다음 카드 →</button>
         </div>
+        {/* 숨겨진 탭에서는 그림판을 띄우지 않는다(붙박이 패널이 다른 탭 위에 남지 않게) */}
+        <AnswerPad pad={pad} padKey={active ? `record-card:${open.id}` : null} label={`${cardName(open)} 그림판`} />
       </div>
     )
   }
