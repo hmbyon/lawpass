@@ -74,8 +74,31 @@ function AnswerTable({ card }: { card: RecordCard }) {
 }
 
 // 정리본과 같은 sanitizer 출력만 넣는다
-function NoteHtml({ html }: { html: string }) {
+export function NoteHtml({ html }: { html: string }) {
   return <div className="record-note text-sm" dangerouslySetInnerHTML={{ __html: sanitizeNote(html ?? '') }} />
+}
+
+// 정답 본문 — 교재 답안(글) 또는 정리 표. 문제 풀기 정답 화면과 기록형 답안·목차가 같이 쓴다
+export function CardAnswerBody({ card, view }: { card: RecordCard; view: 'textbook' | 'table' }) {
+  if (card.textbook && view === 'textbook') {
+    return (
+      <div className="record-note space-y-1">
+        <Blocks blocks={card.textbook.blocks} />
+        <p className="pt-2 text-xs text-muted-foreground">출처: {card.textbook.source}</p>
+      </div>
+    )
+  }
+  return (
+    <div className="record-note">
+      <AnswerTable card={card} />
+      {card.tailH && (
+        <div className="pt-2 space-y-1">
+          <p className={LABEL}>공통 청구취지(소송비용 등)</p>
+          <NoteHtml html={card.tailH} />
+        </div>
+      )}
+    </div>
+  )
 }
 
 // 사례형 화면과 같은 바깥 틀 (.case-study 범위 · 폭 · 간격)
@@ -425,22 +448,7 @@ export function DrillView({
                           <button className={chip(ansView === 'table')} onClick={() => setAnsView('table')}>정리 표</button>
                         </div>
                       )}
-                      {card.textbook && ansView === 'textbook' ? (
-                        <div className="record-note space-y-1">
-                          <Blocks blocks={card.textbook.blocks} />
-                          <p className="pt-2 text-xs text-muted-foreground">출처: {card.textbook.source}</p>
-                        </div>
-                      ) : (
-                        <div className="record-note">
-                          <AnswerTable card={card} />
-                          {card.tailH && (
-                            <div className="pt-2 space-y-1">
-                              <p className={LABEL}>공통 청구취지(소송비용 등)</p>
-                              <NoteHtml html={card.tailH} />
-                            </div>
-                          )}
-                        </div>
-                      )}
+                      <CardAnswerBody card={card} view={ansView} />
                     </div>
                   )}
                 </AnswerMemo>
