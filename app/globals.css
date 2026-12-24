@@ -367,6 +367,13 @@ html.eye .record-note {
 .record-note mark.res {
   background-color: oklch(0.9 0.12 100 / 40%);
 }
+/* 교재 답안에 사용자가 친 형광펜·밑줄·원(HighlightEditor 의 mark)은 위의 노란 칠을 받지 않는다 — 밑줄을 그었는데
+   형광펜까지 같이 생기던 문제. 칠·여백·모서리를 유틸리티(레이어 안) 값으로 되돌려 사례형 답안과 같게 그린다 */
+.record-note .case-hl mark:not(.law):not(.case):not(.res) {
+  background-color: revert-layer;
+  padding: revert-layer;
+  border-radius: revert-layer;
+}
 .record-note u {
   text-decoration-line: underline;
   text-underline-offset: 3px;
