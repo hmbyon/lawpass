@@ -27,6 +27,10 @@ import { fetchCaseCard } from '@/lib/firebaseServices/caseStudy'
 import { caseJumpStatus } from '@/lib/caseStudy/group'
 import { answerRows, caseCitations, problemSummary, type AnswerRow } from '@/lib/caseStudy/answerOutline'
 import type { Problem } from '@/lib/caseStudy/types'
+import { renderHighlighted, type FormatRange } from '@/lib/highlights'
+import { textHash } from '@/lib/caseStudy/answerFormats'
+import { HighlightEditor, type HighlightEditorApi } from '@/components/highlight-editor'
+import { useSavedHighlights } from '@/lib/useSavedHighlights'
 
 /**
  * 기출판례 — 해설에 인용된 판례를 판례 단위로 모아 보여준다.
@@ -95,7 +99,7 @@ function QuestionLine({
             {q.examType} · {q.year ? `${q.year}년` : '연도 미상'}
             {q.unit ? ` · ${q.unit}` : ''}
           </p>
-          <p className="text-foreground whitespace-pre-wrap leading-relaxed">{q.passage}</p>
+          <p className="text-foreground whitespace-pre-wrap leading-relaxed"><PenText id={`q:${q.id}:ps`} text={q.passage} /></p>
           <SubItemList question={q} small />
           <div className="space-y-1">
             {q.choices.map((c) => (
@@ -121,7 +125,7 @@ function QuestionLine({
               {mentions.map((m, i) => (
                 <div key={`${m.where}-${i}`} className="space-y-0.5">
                   <p className="text-[11px] text-muted-foreground">{m.where}</p>
-                  <p className="text-foreground whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                  <p className="text-foreground whitespace-pre-wrap leading-relaxed"><PenText id={`q:${q.id}:m${i}`} text={m.text} /></p>
                 </div>
               ))}
             </div>
@@ -143,7 +147,7 @@ function QuestionLine({
                 whole.map((m, i) => (
                   <div key={`all-${m.where}-${i}`} className="space-y-0.5">
                     <p className="text-[11px] text-muted-foreground">{m.where}</p>
-                    <p className="text-foreground whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                    <p className="text-foreground whitespace-pre-wrap leading-relaxed"><PenText id={`q:${q.id}:w${i}`} text={m.text} /></p>
                   </div>
                 ))}
             </div>
@@ -187,6 +191,59 @@ function Highlighted({ text, caseNumber }: { text: string; caseNumber: string })
   })
   if (at < text.length) parts.push(text.slice(at))
   return <>{parts}</>
+}
+
+// ── 펜 자동표시 ─────────────────────────────────────────────
+// 펼친 판례 카드 하나가 편집기(HighlightEditor) 하나를 갖는다. 카드 안의 글(요지·해설 박스·문제·답안)은 PenText 로 그려
+// 필드로 등록하고, 표시는 카드(판례번호)마다 저장한다. 접힌 카드는 편집기가 없어 예전 그대로다
+const PenContext = createContext<HighlightEditorApi | null>(null)
+const CASE_NO_CLASS = 'font-semibold text-sky-700 dark:text-sky-300'
+
+/**
+ * 글 한 덩어리. 펜 편집기 안이면 필드(id@글자 해시)로 등록해 형광펜·밑줄·원·X 가 얹히고, 밖이면 예전과 똑같이 그린다.
+ * caseNumber 를 주면 그 판례번호를 굵게(기본 서식 층) 칠한다
+ */
+function PenText({ id, text, caseNumber }: { id: string; text: string; caseNumber?: string }) {
+  const api = useContext(PenContext)
+  if (!api) return caseNumber ? <Highlighted text={text} caseNumber={caseNumber} /> : <>{text}</>
+  const field = `${id}@${textHash(text)}`
+  const formats: FormatRange[] | undefined = caseNumber
+    ? caseNumberSpans(text, caseNumber).map((sp) => ({
+        id: `cn:${sp.at}`, start: sp.at, end: sp.at + sp.len, tag: 'b', className: CASE_NO_CLASS,
+      }))
+    : undefined
+  return (
+    <span ref={api.fieldRef(field)} className="select-text">
+      {renderHighlighted(text, field, api.highlights, api.remove, [], formats)}
+    </span>
+  )
+}
+
+// 펼친 카드만 편집기로 감싼다. 접힌 카드는 그대로 둔다
+function PenScope({ on, groupKey, children }: { on: boolean; groupKey: string; children: ReactNode }) {
+  return on ? <PenEditor groupKey={groupKey}>{children}</PenEditor> : <>{children}</>
+}
+
+// 편집기를 켜 둘 카드. 화면에서 멀어지면 쉬게 해(idle) 모두 펼친 목록에서 큰 캔버스가 수백 개 남지 않게 한다
+function PenEditor({ groupKey, children }: { groupKey: string; children: ReactNode }) {
+  const safe = groupKey.replace(/[\/\s]+/g, '_')
+  const { version, load, save } = useSavedHighlights('lawpass_casetabhl', safe, `casetab-${safe}`)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(true)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((list) => setNear(list.some((e) => e.isIntersecting)), { rootMargin: '600px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return (
+    <div ref={boxRef}>
+      <HighlightEditor key={`${safe}:${version}`} questionId={`casetab-${safe}`} load={load} save={save} className="space-y-2" idle={!near}>
+        {(api) => <PenContext.Provider value={api}>{children}</PenContext.Provider>}
+      </HighlightEditor>
+    </div>
+  )
 }
 
 // 소제목. 보라 = 선택형, 파랑 = 사례형 — 박스 색과 같다. 이 둘이 출처를 가르는 유일한 표시다
@@ -266,7 +323,7 @@ function CaseStudyAnswerBox({ sources, caseNumber }: { sources: CaseStudySource[
             <div key={i} className={i > 0 ? 'pt-1.5 space-y-0.5' : 'space-y-0.5'}>
               <p className="text-[11px] text-muted-foreground">{e.label}</p>
               <p className="text-xs text-foreground whitespace-pre-wrap leading-relaxed">
-                <Highlighted text={e.text} caseNumber={caseNumber} />
+                <PenText id={`cs:${i}`} text={e.text} caseNumber={caseNumber} />
               </p>
             </div>
           ))}
@@ -518,9 +575,17 @@ function CaseCard({
     : `${group.count}회 출제`
   return (
     <div className={`bg-card border border-border rounded-xl p-3.5 space-y-2 transition-opacity ${seen ? 'opacity-60' : ''}`}>
+      <PenScope on={expanded} groupKey={group.key}>
       {/* 헤더(요지·횟수·판례번호 줄)를 누르면 펼치고 접는다. 키보드는 오른쪽 ▸/▾ 버튼이 맡는다(aria-expanded).
           별은 헤더 클릭으로 번지지 않게 막는다 */}
-      <div className="space-y-2 cursor-pointer" onClick={onToggleExpand}>
+      <div
+        className="space-y-2 cursor-pointer"
+        onClick={() => {
+          // 요지 글자를 골라 형광펜을 치는 중이면 카드를 접지 않는다
+          if (expanded && window.getSelection()?.toString().trim()) return
+          onToggleExpand()
+        }}
+      >
       <div className="flex items-start gap-2">
         {/* 별을 누르면 즐겨찾기. 위쪽 "즐겨찾기만" 으로 모아 볼 수 있다 */}
         <button
@@ -557,7 +622,7 @@ function CaseCard({
           ✓
         </button>
         {group.summary ? (
-          <p className="flex-1 text-sm text-foreground leading-relaxed">{group.summary}</p>
+          <p className="flex-1 text-sm text-foreground leading-relaxed"><PenText id="sum" text={group.summary} /></p>
         ) : (
           // 사례형에만 나온 판례는 요지가 없다. 오류가 아니므로 보조 문구로만
           <p className="flex-1 text-sm text-muted-foreground leading-relaxed">요지 없음</p>
@@ -613,7 +678,7 @@ function CaseCard({
             {preview.q.no}번 {preview.mention.where}
           </p>
           <p className="text-xs text-foreground whitespace-pre-wrap leading-relaxed">
-            {preview.mention.text}
+            <PenText id="pv" text={preview.mention.text} />
           </p>
         </div>
       )}
@@ -686,6 +751,7 @@ function CaseCard({
       )}
       </>
       )}
+      </PenScope>
     </div>
   )
 }

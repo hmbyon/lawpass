@@ -143,9 +143,14 @@ interface Props {
    */
   load?: () => Highlight[]
   save?: (highlights: Highlight[]) => void
+  /**
+   * true 면 펜 자동표시 캔버스를 만들지 않고 도구 줄을 감춘다(자리는 그대로 둬서 화면이 밀리지 않는다).
+   * 편집기를 많이 펼쳐 둔 목록(판례 화면)이 화면 밖의 카드까지 큰 캔버스를 쥐지 않게 하려고 쓴다
+   */
+  idle?: boolean
 }
 
-export function HighlightEditor({ questionId, onChanged, className, children, load, save }: Props) {
+export function HighlightEditor({ questionId, onChanged, className, children, load, save, idle = false }: Props) {
   const read = () => (load ? load() : loadHighlights(questionId))
   const [highlights, setHighlights] = useState<Highlight[]>(read)
   const highlightsRef = useRef(highlights)
@@ -350,7 +355,7 @@ export function HighlightEditor({ questionId, onChanged, className, children, lo
       }}
       onTouchEnd={() => schedule(80)}
     >
-      <div className="mb-2 flex items-center justify-end gap-2 no-print">
+      <div className={`mb-2 flex items-center justify-end gap-2 no-print ${idle ? 'invisible' : ''}`}>
         {penOn && <PenColorPicker value={penColor} onChange={choosePenColor} />}
         <button
           type="button"
@@ -370,7 +375,7 @@ export function HighlightEditor({ questionId, onChanged, className, children, lo
       {children(api)}
 
       <PenAnnotateLayer
-        enabled={penOn}
+        enabled={penOn && !idle}
         color={HIGHLIGHT_COLOR_HEX[penColor]}
         getFieldEls={() => fieldRefs.current}
         onGesture={applyPen}

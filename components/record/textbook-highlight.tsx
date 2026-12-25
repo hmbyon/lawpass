@@ -1,34 +1,13 @@
 'use client'
 
-import { useMemo, useState, useEffect } from 'react'
-import { auth } from '@/lib/firebase'
-import { getAppMode } from '@/lib/appMode'
-import { renderHighlighted, type Highlight } from '@/lib/highlights'
+import { useMemo } from 'react'
+import { renderHighlighted } from '@/lib/highlights'
 import { answerField, parseBlockHtml } from '@/lib/caseStudy/answerFormats'
 import { sanitizeNote } from '@/lib/record/sanitizeNote'
 import { alignClass, isNumberedHeading, paragraphClass, paragraphFirstLineEm, paragraphPadding, type NoteBlock } from '@/lib/record/notes'
 import { HighlightEditor } from '@/components/highlight-editor'
 import { NoteTable } from '@/components/record/notes-viewer'
-import { fetchCaseHighlights, saveCaseHighlights, type CaseHighlightRecord } from '@/lib/firebaseServices/caseHighlights'
-
-// 이 기기 사본. 사례형(lawpass_casehl_*)·선택형(lawpass_highlights_*)과 겹치지 않는 이름
-const localKey = (uid: string | null, mode: string, id: string) => `lawpass_recordhl_${uid ?? 'guest'}_${mode}_${id}`
-
-function readLocal(key: string): CaseHighlightRecord | null {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as CaseHighlightRecord) : null
-  } catch {
-    return null
-  }
-}
-function writeLocal(key: string, record: CaseHighlightRecord) {
-  try {
-    localStorage.setItem(key, JSON.stringify(record))
-  } catch {
-    // 저장소가 막혀도 원격 저장은 한다
-  }
-}
+import { useSavedHighlights } from '@/lib/useSavedHighlights'
 
 // <sup>12)</sup> → ¹²⁾ — 형광펜은 글자로 그리므로 위첨자 태그를 위첨자 글자로 바꿔 각주 번호 모양을 지킨다
 const SUP: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', ')': '⁾', '(': '⁽' }
@@ -41,40 +20,9 @@ const supText = (html: string) => html.replace(/<sup>([^<]*)<\/sup>/gi, (_, s: s
  *  - 표 블록은 글자 표시 없이 그대로 보인다
  */
 export function HighlightedTextbook({ cardId, blocks }: { cardId: string; blocks: NoteBlock[] }) {
-  const mode = getAppMode()
-  const uid = auth.currentUser?.uid ?? null
+  // 이 기기 사본 키는 lawpass_recordhl_*(사례형·선택형 키와 겹치지 않는 이름), 원격은 caseHighlights/record-{카드 id}
   const docId = `record-${cardId}`
-  const key = localKey(uid, mode, cardId)
-  // 원격 표시를 받았을 때 편집기를 새로 띄워 다시 읽게 한다
-  const [version, setVersion] = useState(0)
-
-  useEffect(() => {
-    if (!uid) return
-    let alive = true
-    fetchCaseHighlights(uid, mode, docId)
-      .then((remote) => {
-        if (!alive) return
-        const local = readLocal(key)
-        if (remote && (!local || remote.updatedAt > local.updatedAt)) {
-          writeLocal(key, remote)
-          setVersion((v) => v + 1)
-        } else if (local && (!remote || local.updatedAt > remote.updatedAt)) {
-          // 지난번에 올리지 못한 이 기기 표시
-          saveCaseHighlights(uid, mode, docId, local).catch(() => {})
-        }
-      })
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [uid, mode, docId, key])
-
-  const load = () => readLocal(key)?.highlights ?? []
-  const save = (highlights: Highlight[]) => {
-    const record: CaseHighlightRecord = { ...readLocal(key), highlights, updatedAt: Date.now() }
-    writeLocal(key, record)
-    if (uid) saveCaseHighlights(uid, mode, docId, record).catch(() => {})
-  }
+  const { version, load, save } = useSavedHighlights('lawpass_recordhl', cardId, docId)
 
   // 문단마다 (field, 글자, 기본 서식). 화면에서 읽을 때만 바꾼다
   const parsed = useMemo(
