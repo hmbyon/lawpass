@@ -10,9 +10,9 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildCaseDigest, buildUnifiedCaseDigest, caseStudyProblemCount, caseStudySubjectLabel, filterCases, inOrigin, mergeUnitSelection, originCount, recordProblemCount, selectedUnitsOf, type CaseDigest, type CaseOrigin } from '../lib/caseDigest'
+import { buildCaseDigest, buildUnifiedCaseDigest, normalizeCaseNumber, caseStudyProblemCount, caseStudySubjectLabel, filterCases, inOrigin, mergeUnitSelection, originCount, recordProblemCount, selectedUnitsOf, type CaseDigest, type CaseOrigin } from '../lib/caseDigest'
 import { isRecordCard } from '../lib/caseStudy/group'
-import { RECORD_CARD_UNITS } from '../lib/record/cardUnits'
+import { RECORD_CASE_UNITS } from '../lib/record/caseUnits'
 import { SUBJECT_UNITS } from '../lib/units'
 import type { CaseIndex } from '../lib/caseStudy/types'
 import type { Question } from '../lib/types'
@@ -177,34 +177,39 @@ const both = rKey.get('2001다46730')!
 assert.deepEqual([originCount(both, 'all'), originCount(both, 'objective'), originCount(both, 'caseStudy'), originCount(both, 'record')], [3, 1, 1, 1])
 console.log('통과: 기록형 카드 — 합치기, 문항 라벨, 과목 칩 이름, 기록형 과목 필터·단원 없음, 출처 구분(record), 사례형 문항 수에서 제외')
 
-// ── 기록형 카드 단원(lib/record/cardUnits.ts): 선택형에 없는 판례도 카드의 단원으로 걸린다 ──
+// ── 기록형 판례 단원(lib/record/caseUnits.ts): 선택형에 없는 판례도 판례 하나하나의 단원으로 걸린다 ──
 {
   const known = new Set(Object.values(SUBJECT_UNITS).flat())
-  for (const [id, us] of Object.entries(RECORD_CARD_UNITS)) {
-    assert.ok(us.length > 0, `${id}: 단원이 비었다`)
-    for (const u of us) assert.ok(known.has(u), `${id}: 커리큘럼에 없는 단원 "${u}"`)
+  for (const [key, us] of Object.entries(RECORD_CASE_UNITS)) {
+    assert.equal(normalizeCaseNumber(key), key, `${key}: 키가 normalizeCaseNumber 결과와 다르다`)
+    assert.ok(us.length > 0 && us.length <= 3, `${key}: 판례 하나의 단원은 1~3개`)
+    for (const u of us) assert.ok(known.has(u), `${key}: 커리큘럼에 없는 단원 "${u}"`)
   }
-  assert.equal(Object.keys(RECORD_CARD_UNITS).length, 351, '기록형 카드 351장 전부에 단원이 있다')
+  // 한 카드에 인용된 판례라도 판례마다 단원이 따로 붙는다
+  assert.deepEqual(RECORD_CASE_UNITS['1996다23207'], ['채권총론'])
+  assert.deepEqual(RECORD_CASE_UNITS['2000다19373'], ['강제집행'])
   const unitIndex = {
     schema: 1,
     cards: [
       {
-        id: '민사-변시-15-7', subject: '민사', category: '기록형', chapter: '', order: [0, 0], title: '5. 사해행위취소(나신애)', pages: '', cases: [],
-        problems: [{ id: '민사-변시-15-7', kind: '변시', exam: 15, qno: '5. 사해행위취소', sub: '', points: 0, cases: ['2099다1'] }],
+        id: '민사-변시-10-4', subject: '민사', category: '기록형', chapter: '', order: [0, 0], title: '4. 사해행위취소', pages: '', cases: [],
+        problems: [{ id: '민사-변시-10-4', kind: '변시', exam: 10, qno: '4. 사해행위취소', sub: '', points: 0, cases: ['1996다23207', '2000다19373', '2099다1'] }],
       },
     ],
   } as unknown as CaseIndex
   const ud = buildUnifiedCaseDigest([], unitIndex)
   const keysU = (units: string[], subjects: string[] = []) =>
-    filterCases(ud.groups, { years: null, subjects, units, origin: 'record' }).map((g) => g.key)
-  assert.deepEqual(keysU([]), ['2099다1'], '단원 안 고르면 그대로')
-  assert.deepEqual(keysU(['채권총론']), ['2099다1'], '카드 단원(채권총론)으로 걸린다 — 선택형에 없는 판례도')
-  assert.deepEqual(keysU(['채권총론'], ['민법']), ['2099다1'], '과목 칩(민법)과 함께 골라도 걸린다')
-  assert.deepEqual(keysU(['물권법']), [], '카드 단원이 아니면 빠진다')
-  assert.deepEqual(keysU(['범죄론']), ['2099다1'], '민사 카드는 형법 단원 선택에 영향 없음')
-  assert.deepEqual(ud.groups[0].sources.map((s) => (s.kind === 'caseStudy' ? s.units : null)), [['채권총론']], '출처에 카드 단원이 실린다')
+    filterCases(ud.groups, { years: null, subjects, units, origin: 'record' }).map((g) => g.key).sort()
+  assert.deepEqual(keysU([]), ['1996다23207', '2000다19373', '2099다1'], '단원 안 고르면 그대로')
+  assert.deepEqual(keysU(['채권총론']), ['1996다23207'], '같은 카드여도 채권총론 판례만')
+  assert.deepEqual(keysU(['강제집행']), ['2000다19373'], '같은 카드여도 강제집행 판례만')
+  assert.deepEqual(keysU(['채권총론'], ['민법']), ['1996다23207'], '과목 칩(민법)과 함께 골라도 같다')
+  assert.deepEqual(keysU(['물권법']), [], '붙은 단원이 아니면 빠진다 — 단원을 모르는 판례(2099다1)도 빠진다')
+  assert.deepEqual(keysU(['범죄론']), ['1996다23207', '2000다19373', '2099다1'], '민사 판례는 형법 단원 선택에 영향 없음')
+  const src = ud.groups.find((g) => g.key === '1996다23207')!.sources[0]
+  assert.deepEqual(src.kind === 'caseStudy' ? src.units : null, ['채권총론'], '출처에 판례의 단원이 실린다')
 }
-console.log('통과: 기록형 카드 단원 — 표가 커리큘럼과 맞음, 선택형에 없는 판례도 단원 필터에 걸림')
+console.log('통과: 기록형 판례 단원 — 표가 커리큘럼과 맞음, 판례마다 따로 걸림(같은 카드여도), 선택형에 없는 판례도 걸림')
 
 // ── 실데이터 통계 (환경 변수가 있을 때만) ───────────────────────────
 const objDir = process.env.LAWPASS_OBJECTIVE_DIR
