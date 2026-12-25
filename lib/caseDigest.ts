@@ -3,6 +3,7 @@ import { SUBJECT_UNITS } from './units'
 import { examMonthOf, examMonthLabel, type ExamMonthLabel, type SourceBucket } from './questionSource'
 import type { CaseIndex, CaseSubject, IndexProblem } from './caseStudy/types'
 import { isRecordCard, problemLabel } from './caseStudy/group'
+import { recordCardUnits } from './record/cardUnits'
 
 /**
  * 해설에 인용된 판례를 판례 단위로 모은다.
@@ -134,6 +135,7 @@ export type CaseSource =
       sub: string // '문2' 또는 ''
       year: number | null
       record?: true // 기록형 카드(isRecordCard)의 문항. 사례형 문항에는 이 필드가 없다
+      units?: string[] // 기록형 카드에 붙여 둔 단원(lib/record/cardUnits.ts). 표에 없는 카드·사례형에는 없다
     }
 
 // 사례형 문항의 시험 연도. 판례 선고연도로 쓰지 않는다
@@ -225,6 +227,7 @@ export function buildUnifiedCaseDigest(questions: Question[], caseIndex?: CaseIn
           kind: 'caseStudy', cardId: card.id, problemId: p.id, cardTitle: card.title, problemLabel: problemLabel(p),
           subject: card.subject, examType: p.kind, exam: p.exam, qno: p.qno, sub: p.sub ?? '', year: caseStudyExamYear(p),
           ...(record && { record: true as const }),
+          ...(record && recordCardUnits(card.id) && { units: recordCardUnits(card.id) }),
         }
         let found = groups.get(key)
         if (!found) groups.set(key, (found = { refs: [], questions: [], sources: [], firstRaw: raw, caseStudy: 0, record: 0 }))
@@ -419,7 +422,7 @@ export function filterCases(
   // 사례형·기록형 문항이 조건에 드는가. 과목·시험유형은 선택형 이름으로 옮겨 견준다.
   // 사례형·기록형에는 단원이 없다 — 연관된 선택형 과목에서 단원을 골랐으면, 같은 판례를 인용한
   // 그 과목 선택형 문제의 단원을 빌려 견준다(기록형은 과목이 둘 이상이라 연관 과목 전부).
-  // 그런 선택형이 없는 판례는 단원을 알 수 없어 빠진다. 단원을 안 고른 과목은 선택형과 같이 걸리지 않는다
+  // 기록형은 카드에 붙여 둔 단원(s.units)으로도 걸린다. 선택형에도 카드 단원에도 안 걸리면 빠진다. 단원을 안 고른 과목은 선택형과 같이 걸리지 않는다
   const caseStudyMatches = (g: CaseGroup, s: Extract<CaseSource, { kind: 'caseStudy' }>): boolean => {
     const subject = caseStudySubjectLabel(s.subject)
     const related = RECORD_RELATED_SUBJECTS[subject] ?? [subject]
@@ -428,7 +431,9 @@ export function filterCases(
     // 과목 칩을 골라 단원을 고르는 게 보통이라, 이걸 막으면 기록형은 단원을 골라도 늘 빠진다
     if (subjects.length > 0 && !subjects.includes(subject) && !(unitsChosen && related.some((r) => subjects.includes(r)))) return false
     if (unitsChosen) {
-      const ok = g.questions.some((q) => {
+      // 기록형 카드에 붙여 둔 단원이 고른 단원에 걸리거나, 같은 판례의 선택형 단원이 걸리면 남긴다
+      const byCard = !!s.units?.some((u) => related.some((r) => unitsFor(r).includes(u)))
+      const ok = byCard || g.questions.some((q) => {
         if (!related.includes(q.subject)) return false
         const only = unitsFor(q.subject)
         return only.length === 0 || only.includes(q.unit?.trim() ?? '')
