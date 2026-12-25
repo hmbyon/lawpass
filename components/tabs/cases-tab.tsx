@@ -102,21 +102,32 @@ function QuestionLine({
           <p className="text-foreground whitespace-pre-wrap leading-relaxed"><PenText id={`q:${q.id}:ps`} text={q.passage} /></p>
           <SubItemList question={q} small />
           <div className="space-y-1">
-            {q.choices.map((c) => (
-              <div
-                key={c.label}
-                className={`flex gap-2 p-1.5 rounded border ${
-                  isAnswerLabel(q.answer, c.label)
-                    ? 'border-emerald-500 bg-emerald-100 text-emerald-900 dark:border-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-300'
-                    : 'border-border text-muted-foreground'
-                }`}
-              >
-                <span className="font-semibold shrink-0">{c.label}</span>
-                <span className="flex-1">{c.text}</span>
-                {isAnswerLabel(q.answer, c.label) && <span className="shrink-0">✓ 정답</span>}
-              </div>
-            ))}
+            {q.choices.map((c) => {
+              const correct = isAnswerLabel(q.answer, c.label)
+              // 오답노트에 남은 내 답 — 틀린 선지면 빨갛게, 정답을 골랐으면 초록 그대로 두고 "내 답"만 붙인다
+              const picked = isAnswerLabel(mark?.userAnswer, c.label)
+              return (
+                <div
+                  key={c.label}
+                  className={`flex gap-2 p-1.5 rounded border ${
+                    correct
+                      ? 'border-emerald-500 bg-emerald-100 text-emerald-900 dark:border-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-300'
+                      : picked
+                        ? 'border-red-500 bg-red-100 text-red-900 dark:border-red-600 dark:bg-red-900/20 dark:text-red-300'
+                        : 'border-border text-muted-foreground'
+                  }`}
+                >
+                  <span className="font-semibold shrink-0">{c.label}</span>
+                  <span className="flex-1">{c.text}</span>
+                  {picked && <span className="shrink-0 font-medium">{correct ? '내 답' : '✗ 내 답'}</span>}
+                  {correct && <span className="shrink-0">✓ 정답</span>}
+                </div>
+              )
+            })}
           </div>
+          {mark?.userAnswer && (
+            <p className="text-[11px] text-muted-foreground">내 답은 오답노트에 남은 가장 최근 기록입니다</p>
+          )}
 
           {/* 이 판례가 언급된 자리 */}
           {mentions.length > 0 ? (
