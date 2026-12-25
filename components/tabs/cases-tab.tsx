@@ -29,7 +29,8 @@ import { buildRecordIndexCards, type Correction, type KnownCases } from '@/lib/r
 import { caseJumpStatus } from '@/lib/caseStudy/group'
 import { answerRows, caseCitations, problemSummary, type AnswerRow } from '@/lib/caseStudy/answerOutline'
 import type { Problem } from '@/lib/caseStudy/types'
-import { renderHighlighted, type FormatRange } from '@/lib/highlights'
+import { renderHighlighted, loadHighlights, type FormatRange, type Highlight } from '@/lib/highlights'
+import { resolveSubChoices } from '@/lib/subChoices'
 import { textHash } from '@/lib/caseStudy/answerFormats'
 import { HighlightEditor, type HighlightEditorApi } from '@/components/highlight-editor'
 import { useSavedHighlights } from '@/lib/useSavedHighlights'
@@ -71,6 +72,12 @@ function QuestionLine({
   const mark = useContext(NoteMarksContext).get(q.id)
   const mentions = useMemo(() => findCaseMentions(q, caseNumber), [q, caseNumber])
   const whole = useMemo(() => allExplanationText(q), [q])
+  // 문제 풀기 화면에서 지문·선지에 친 표시(펜 자동표시 포함). 펼쳤을 때만 읽는다
+  const solvedMarks = useMemo(() => (open ? loadHighlights(q.id) : []), [open, q.id])
+  const subChoices = useMemo(() => resolveSubChoices(q), [q])
+  const passageSolved = solvedMarks.length > 0 && (!subChoices || subChoices.stem === q.passage)
+    ? { field: subChoices ? 'passage_stem' : 'passage', highlights: solvedMarks }
+    : undefined
   return (
     <div>
       {/* 문제번호를 눌러 그 자리에서 펼친다 (검토 화면과 같은 방식) */}
@@ -101,7 +108,7 @@ function QuestionLine({
             {q.examType} · {q.year ? `${q.year}년` : '연도 미상'}
             {q.unit ? ` · ${q.unit}` : ''}
           </p>
-          <p className="text-foreground whitespace-pre-wrap leading-relaxed"><PenText id={`q:${q.id}:ps`} text={q.passage} /></p>
+          <p className="text-foreground whitespace-pre-wrap leading-relaxed"><PenText id={`q:${q.id}:ps`} text={q.passage} solved={passageSolved} /></p>
           <SubItemList question={q} small />
           <div className="space-y-1">
             {q.choices.map((c) => {
@@ -120,7 +127,7 @@ function QuestionLine({
                   }`}
                 >
                   <span className="font-semibold shrink-0">{c.label}</span>
-                  <span className="flex-1">{c.text}</span>
+                  <span className="flex-1"><PenText id={`q:${q.id}:c${c.label}`} text={c.text} solved={solvedMarks.length > 0 ? { field: `choice_${c.label}`, highlights: solvedMarks } : undefined} /></span>
                   {picked && <span className="shrink-0 font-medium">{correct ? '내 답' : '✗ 내 답'}</span>}
                   {correct && <span className="shrink-0">✓ 정답</span>}
                 </div>
@@ -239,18 +246,24 @@ const CASE_NO_CLASS = 'font-semibold text-sky-700 dark:text-sky-300'
  * 글 한 덩어리. 펜 편집기 안이면 필드(id@글자 해시)로 등록해 형광펜·밑줄·원·X 가 얹히고, 밖이면 예전과 똑같이 그린다.
  * caseNumber 를 주면 그 판례번호를 굵게(기본 서식 층) 칠한다
  */
-function PenText({ id, text, caseNumber }: { id: string; text: string; caseNumber?: string }) {
+function PenText({ id, text, caseNumber, solved }: { id: string; text: string; caseNumber?: string; solved?: { field: string; highlights: Highlight[] } }) {
   const api = useContext(PenContext)
-  if (!api) return caseNumber ? <Highlighted text={text} caseNumber={caseNumber} /> : <>{text}</>
-  const field = `${id}@${textHash(text)}`
+  const field = api ? `${id}@${textHash(text)}` : id
+  // 문제 풀이 화면에서 쳐 둔 표시(같은 글자에 대한 것만) — 이 글의 필드로 옮겨 얹는다. 지우기는 풀이 화면에서만 한다
+  const base: Highlight[] = solved
+    ? solved.highlights.filter((h) => h.field === solved.field).map((h) => ({ ...h, id: `solved:${h.id}`, field }))
+    : []
+  if (!api && base.length === 0) return caseNumber ? <Highlighted text={text} caseNumber={caseNumber} /> : <>{text}</>
   const formats: FormatRange[] | undefined = caseNumber
     ? caseNumberSpans(text, caseNumber).map((sp) => ({
         id: `cn:${sp.at}`, start: sp.at, end: sp.at + sp.len, tag: 'b', className: CASE_NO_CLASS,
       }))
     : undefined
+  const all = api ? [...api.highlights, ...base] : base
+  const remove = api ? (hid: string) => { if (!hid.startsWith('solved:')) api.remove(hid) } : undefined
   return (
-    <span ref={api.fieldRef(field)} className="select-text">
-      {renderHighlighted(text, field, api.highlights, api.remove, [], formats)}
+    <span ref={api ? api.fieldRef(field) : undefined} className="select-text">
+      {renderHighlighted(text, field, all, remove, [], formats)}
     </span>
   )
 }
