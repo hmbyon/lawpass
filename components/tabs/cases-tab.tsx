@@ -23,7 +23,9 @@ import {
   type CaseGroup, type CaseSort, type CaseOrigin, type CaseSource,
 } from '@/lib/caseDigest'
 import type { Card, CaseIndex } from '@/lib/caseStudy/types'
-import { fetchCaseCard } from '@/lib/firebaseServices/caseStudy'
+import { fetchCaseCard, fetchAllRecordCards } from '@/lib/firebaseServices/caseStudy'
+import { cardsWithSubject, type RecordCard } from '@/lib/record/cardStorage'
+import { buildRecordIndexCards, type Correction, type KnownCases } from '@/lib/record/recordCases'
 import { caseJumpStatus } from '@/lib/caseStudy/group'
 import { answerRows, caseCitations, problemSummary, type AnswerRow } from '@/lib/caseStudy/answerOutline'
 import type { Problem } from '@/lib/caseStudy/types'
@@ -167,6 +169,29 @@ function QuestionLine({
       )}
     </div>
   )
+}
+
+// 기록형 카드(문제 풀기·답안·목차의 카드)는 판례번호를 뽑으려고 한 번만 읽어 둔다. 실패하면 지워서 다시 시도할 수 있게
+const recordCardsCache = new Map<string, Promise<RecordCard[]>>()
+function loadRecordCards(): Promise<RecordCard[]> {
+  const mode = getAppMode()
+  let p = recordCardsCache.get(mode)
+  if (!p) {
+    p = fetchAllRecordCards(mode)
+      .then((docs) => cardsWithSubject(docs))
+      .catch((e) => {
+        recordCardsCache.delete(mode)
+        throw e
+      })
+    recordCardsCache.set(mode, p)
+  }
+  return p
+}
+
+// 선고일 문자열("2009.02.12.")을 'YYYY-MM-DD' 로. 못 읽으면 null
+function ymdOf(date: string | undefined): string | null {
+  const m = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(date ?? '')
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : null
 }
 
 // 사례형 카드는 판례 화면에서 출처 줄을 펼칠 때만 읽는다. 카드 단위로 한 번만 — 실패하면 지워서 다시 시도할 수 있게
@@ -793,7 +818,30 @@ export function CasesTab({
   // 사례형 출처 줄의 '카드 보기'. 주면 그 카드·문항으로 간다(app-shell 이 사례형으로 바꿔 연다)
   onOpenCaseCard?: (cardId: string, problemId: string) => void
 }) {
-  const digest = useMemo(() => buildUnifiedCaseDigest(questions, caseIndex), [questions, caseIndex])
+  const baseDigest = useMemo(() => buildUnifiedCaseDigest(questions, caseIndex), [questions, caseIndex])
+  // 기록형 출처 — 기록형 카드의 교재 답안·정리 표에서 판례번호를 뽑아 보탠다. 카드를 다 읽은 뒤에 digest 를 다시 만든다
+  const [recordCards, setRecordCards] = useState<RecordCard[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    loadRecordCards()
+      .then((cards) => alive && setRecordCards(cards))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+  const { digest, recordCorrections } = useMemo((): { digest: typeof baseDigest; recordCorrections: Correction[] } => {
+    if (!recordCards || recordCards.length === 0) return { digest: baseDigest, recordCorrections: [] }
+    // 같은 선고일인데 번호가 한 글자 다른 기록형 번호를 이 판례들에 맞추려고, 이미 있는 판례의 번호·선고일을 넘긴다
+    const known: KnownCases = new Map(baseDigest.groups.map((g) => [g.key, { date: ymdOf(g.decidedDate), caseNumber: g.caseNumber }]))
+    const have = new Set((caseIndex?.cards ?? []).map((c) => c.id))
+    const built = buildRecordIndexCards(recordCards.filter((c) => !have.has(c.id)), known)
+    if (built.cards.length === 0) return { digest: baseDigest, recordCorrections: built.corrections }
+    return {
+      digest: buildUnifiedCaseDigest(questions, { schema: 1, cards: [...(caseIndex?.cards ?? []), ...built.cards] }),
+      recordCorrections: built.corrections,
+    }
+  }, [baseDigest, recordCards, questions, caseIndex])
   const noteMarks = useMemo(() => buildNoteMarks(wrongNotes), [wrongNotes])
   // 사례형 출처가 실제로 하나라도 있을 때만 출처 칩·소스별 횟수를 켠다.
   // v1 색인(문항 cases 없음)이나 색인 없음이면 화면이 예전과 한 글자도 다르지 않다
@@ -1320,6 +1368,22 @@ export function CasesTab({
             {/* 뺀 건수는 실제로 뺐을 때만 알린다 */}
             {effectiveYears !== null && hiddenByPeriod > 0 && ` · ${periodLabel(effectiveYears)}보다 오래된 판례 ${hiddenByPeriod}건은 뺐습니다`}
           </p>
+          {/* 기록형 판례번호를 같은 선고일의 판례에 맞춰 고쳤을 때 알린다 */}
+          {recordCorrections.length > 0 && (
+            <details className="text-[11px] text-muted-foreground">
+              <summary className="cursor-pointer hover:text-foreground">
+                기록형 판례번호 {recordCorrections.length}건을 같은 날 선고된 판례에 맞춰 자동 정정했어요
+              </summary>
+              <ul className="mt-1 space-y-0.5 pl-4 list-disc">
+                {recordCorrections.map((c) => (
+                  <li key={c.from}>
+                    {c.from} → <span className="text-foreground">{c.to}</span> ({c.date.replace(/-/g, '.')} 선고
+                    {c.basis === 'known' ? ', 판례 목록의 번호에 맞춤' : ', 기록형 카드에서 더 많이 나온 번호에 맞춤'})
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
 
           {/* 모두 펼치기/접기 — 지금 목록에 보이는 카드에만. 많으면(50장 초과) 한 번 묻고 펼친다 */}
           {visibleKeys.length > 0 && (
