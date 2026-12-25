@@ -19,7 +19,7 @@ import {
   findCaseMentions, allExplanationText, previewMention, selectedUnitsOf, mergeUnitSelection,
   searchCases, inOrigin, caseStudySubjectLabel, caseStudyProblemCount, casesSummaryTail, recordProblemCount, caseStudySourceIn,
   stripBucketLabels, groupCaseStudySources, caseStudyExamLabel, caseStudyQuestionLabel, caseNumberSpans,
-  toggleExpanded, allVisibleExpanded, setVisibleExpanded, expandAllNeedsConfirm,
+  toggleExpanded, allVisibleExpanded, setVisibleExpanded, expandAllNeedsConfirm, normalizeCaseNumber,
   type CaseGroup, type CaseSort, type CaseOrigin, type CaseSource,
 } from '@/lib/caseDigest'
 import type { Card, CaseIndex } from '@/lib/caseStudy/types'
@@ -29,7 +29,7 @@ import { buildRecordIndexCards, type Correction, type KnownCases } from '@/lib/r
 import { caseJumpStatus } from '@/lib/caseStudy/group'
 import { answerRows, caseCitations, problemSummary, type AnswerRow } from '@/lib/caseStudy/answerOutline'
 import type { Problem } from '@/lib/caseStudy/types'
-import { renderHighlighted, loadHighlights, type FormatRange, type Highlight } from '@/lib/highlights'
+import { renderHighlighted, loadHighlights, saveHighlights, type FormatRange, type Highlight } from '@/lib/highlights'
 import { resolveSubChoices } from '@/lib/subChoices'
 import { textHash } from '@/lib/caseStudy/answerFormats'
 import { HighlightEditor, type HighlightEditorApi } from '@/components/highlight-editor'
@@ -44,6 +44,8 @@ import { useSavedHighlights } from '@/lib/useSavedHighlights'
 
 // 내가 객관식에서 남긴 틀림·헷갈림·찍음(문제 id → 표시). 카드·문항 버튼이 읽기만 한다
 const NoteMarksContext = createContext<Map<string, NoteMark>>(new Map())
+// 다른 판례 카드로 넘어가기. has 는 그 판례가 이 화면의 판례 목록에 있는지, go 는 그 카드를 펼쳐 보여준다
+const CaseJumpContext = createContext<{ has: (caseNumber: string) => boolean; go: (caseNumber: string) => void } | null>(null)
 
 function MarkIcons({ mark }: { mark: NoteMark }) {
   return (
@@ -72,12 +74,22 @@ function QuestionLine({
   const mark = useContext(NoteMarksContext).get(q.id)
   const mentions = useMemo(() => findCaseMentions(q, caseNumber), [q, caseNumber])
   const whole = useMemo(() => allExplanationText(q), [q])
-  // 문제 풀기 화면에서 지문·선지에 친 표시(펜 자동표시 포함). 펼쳤을 때만 읽는다
-  const solvedMarks = useMemo(() => (open ? loadHighlights(q.id) : []), [open, q.id])
-  const subChoices = useMemo(() => resolveSubChoices(q), [q])
-  const passageSolved = solvedMarks.length > 0 && (!subChoices || subChoices.stem === q.passage)
-    ? { field: subChoices ? 'passage_stem' : 'passage', highlights: solvedMarks }
-    : undefined
+  const jump = useContext(CaseJumpContext)
+  // 선지 해설이 인용한 다른 판례 — 그 선지에서 바로 그 판례로 넘어가려는 것
+  const otherByChoice = useMemo(() => {
+    const mine = normalizeCaseNumber(caseNumber)
+    const out = new Map<string, string[]>()
+    for (const c of q.cases ?? []) {
+      if (!c.caseNumber || normalizeCaseNumber(c.caseNumber) === mine) continue
+      for (const m of findCaseMentions(q, c.caseNumber)) {
+        const label = /^(.+)번 해설$/.exec(m.where)?.[1]
+        if (!label) continue
+        const list = out.get(label) ?? []
+        if (!list.includes(c.caseNumber)) out.set(label, [...list, c.caseNumber])
+      }
+    }
+    return out
+  }, [q, caseNumber])
   return (
     <div>
       {/* 문제번호를 눌러 그 자리에서 펼친다 (검토 화면과 같은 방식) */}
@@ -108,16 +120,17 @@ function QuestionLine({
             {q.examType} · {q.year ? `${q.year}년` : '연도 미상'}
             {q.unit ? ` · ${q.unit}` : ''}
           </p>
-          <p className="text-foreground whitespace-pre-wrap leading-relaxed"><PenText id={`q:${q.id}:ps`} text={q.passage} solved={passageSolved} /></p>
+          <p className="text-foreground whitespace-pre-wrap leading-relaxed"><PenText id={`q:${q.id}:ps`} text={q.passage} /></p>
           <SubItemList question={q} small />
           <div className="space-y-1">
             {q.choices.map((c) => {
               const correct = isAnswerLabel(q.answer, c.label)
               // 오답노트에 남은 내 답 — 틀린 선지면 빨갛게, 정답을 골랐으면 초록 그대로 두고 "내 답"만 붙인다
               const picked = isAnswerLabel(mark?.userAnswer, c.label)
+              const others = jump ? (otherByChoice.get(c.label) ?? []).filter((n) => jump.has(n)) : []
               return (
+                <div key={c.label}>
                 <div
-                  key={c.label}
                   className={`flex gap-2 p-1.5 rounded border ${
                     correct
                       ? 'border-emerald-500 bg-emerald-100 text-emerald-900 dark:border-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-300'
@@ -127,9 +140,25 @@ function QuestionLine({
                   }`}
                 >
                   <span className="font-semibold shrink-0">{c.label}</span>
-                  <span className="flex-1"><PenText id={`q:${q.id}:c${c.label}`} text={c.text} solved={solvedMarks.length > 0 ? { field: `choice_${c.label}`, highlights: solvedMarks } : undefined} /></span>
+                  <span className="flex-1"><PenText id={`q:${q.id}:c${c.label}`} text={c.text} /></span>
                   {picked && <span className="shrink-0 font-medium">{correct ? '내 답' : '✗ 내 답'}</span>}
                   {correct && <span className="shrink-0">✓ 정답</span>}
+                </div>
+                {others.length > 0 && jump && (
+                  <div className="mt-0.5 ml-5 flex flex-wrap items-center gap-1">
+                    <span className="text-[11px] text-muted-foreground">이 선지 해설의 다른 판례</span>
+                    {others.map((n) => (
+                      <button
+                        key={n}
+                        onClick={() => jump.go(n)}
+                        className="px-1.5 py-0.5 rounded border border-primary/40 bg-primary/5 text-[11px] text-primary hover:bg-primary/10 transition-colors"
+                        title="이 판례 카드로 이동"
+                      >
+                        {n} ›
+                      </button>
+                    ))}
+                  </div>
+                )}
                 </div>
               )
             })}
@@ -246,37 +275,81 @@ const CASE_NO_CLASS = 'font-semibold text-sky-700 dark:text-sky-300'
  * 글 한 덩어리. 펜 편집기 안이면 필드(id@글자 해시)로 등록해 형광펜·밑줄·원·X 가 얹히고, 밖이면 예전과 똑같이 그린다.
  * caseNumber 를 주면 그 판례번호를 굵게(기본 서식 층) 칠한다
  */
-function PenText({ id, text, caseNumber, solved }: { id: string; text: string; caseNumber?: string; solved?: { field: string; highlights: Highlight[] } }) {
+function PenText({ id, text, caseNumber }: { id: string; text: string; caseNumber?: string }) {
   const api = useContext(PenContext)
-  const field = api ? `${id}@${textHash(text)}` : id
-  // 문제 풀이 화면에서 쳐 둔 표시(같은 글자에 대한 것만) — 이 글의 필드로 옮겨 얹는다. 지우기는 풀이 화면에서만 한다
-  const base: Highlight[] = solved
-    ? solved.highlights.filter((h) => h.field === solved.field).map((h) => ({ ...h, id: `solved:${h.id}`, field }))
-    : []
-  if (!api && base.length === 0) return caseNumber ? <Highlighted text={text} caseNumber={caseNumber} /> : <>{text}</>
+  if (!api) return caseNumber ? <Highlighted text={text} caseNumber={caseNumber} /> : <>{text}</>
+  const field = `${id}@${textHash(text)}`
   const formats: FormatRange[] | undefined = caseNumber
     ? caseNumberSpans(text, caseNumber).map((sp) => ({
         id: `cn:${sp.at}`, start: sp.at, end: sp.at + sp.len, tag: 'b', className: CASE_NO_CLASS,
       }))
     : undefined
-  const all = api ? [...api.highlights, ...base] : base
-  const remove = api ? (hid: string) => { if (!hid.startsWith('solved:')) api.remove(hid) } : undefined
   return (
-    <span ref={api ? api.fieldRef(field) : undefined} className="select-text">
-      {renderHighlighted(text, field, all, remove, [], formats)}
+    <span ref={api.fieldRef(field)} className="select-text">
+      {renderHighlighted(text, field, api.highlights, api.remove, [], formats)}
     </span>
   )
 }
 
 // 펼친 카드만 편집기로 감싼다. 접힌 카드는 그대로 둔다
-function PenScope({ on, groupKey, children }: { on: boolean; groupKey: string; children: ReactNode }) {
-  return on ? <PenEditor groupKey={groupKey}>{children}</PenEditor> : <>{children}</>
+function PenScope({ on, groupKey, questions, children }: { on: boolean; groupKey: string; questions: Question[]; children: ReactNode }) {
+  return on ? <PenEditor groupKey={groupKey} questions={questions}>{children}</PenEditor> : <>{children}</>
+}
+
+// 문제 지문·선지에 친 표시는 문제 풀기 화면과 같은 저장소(문제 id별 lawpass_highlights_)에 쓴다 —
+// 어느 쪽에서 쳐도 양쪽에 보인다. 이 화면의 펜 필드(q:{id}:ps@해시, q:{id}:c{선지}@해시)와 풀기 화면의 필드
+// (passage·passage_stem·choice_{선지})를 서로 옮긴다. 그 밖의 표시(요지·해설·답안)는 카드 저장소에 둔다
+type QuestionField = { qid: string; field: string }
+function questionFieldMap(questions: Question[]): { toPen: Map<string, string>; fromPen: Map<string, QuestionField> } {
+  const toPen = new Map<string, string>() // `${qid}\u0000${풀기 필드}` → 펜 필드
+  const fromPen = new Map<string, QuestionField>()
+  const add = (qid: string, field: string, pen: string) => {
+    toPen.set(`${qid}\u0000${field}`, pen)
+    fromPen.set(pen, { qid, field })
+  }
+  for (const q of questions) {
+    const sc = resolveSubChoices(q)
+    if (!sc) add(q.id, 'passage', `q:${q.id}:ps@${textHash(q.passage)}`)
+    else if (sc.stem === q.passage) add(q.id, 'passage_stem', `q:${q.id}:ps@${textHash(q.passage)}`)
+    for (const c of q.choices) add(q.id, `choice_${c.label}`, `q:${q.id}:c${c.label}@${textHash(c.text)}`)
+  }
+  return { toPen, fromPen }
 }
 
 // 편집기를 켜 둘 카드. 화면에서 멀어지면 쉬게 해(idle) 모두 펼친 목록에서 큰 캔버스가 수백 개 남지 않게 한다
-function PenEditor({ groupKey, children }: { groupKey: string; children: ReactNode }) {
+function PenEditor({ groupKey, questions, children }: { groupKey: string; questions: Question[]; children: ReactNode }) {
   const safe = groupKey.replace(/[\/\s]+/g, '_')
-  const { version, load, save } = useSavedHighlights('lawpass_casetabhl', safe, `casetab-${safe}`)
+  const saved = useSavedHighlights('lawpass_casetabhl', safe, `casetab-${safe}`)
+  const { version } = saved
+  const map = useMemo(() => questionFieldMap(questions), [questions])
+  const load = () => {
+    const mine = saved.load()
+    const fromQuestions: Highlight[] = []
+    for (const q of questions) {
+      for (const h of loadHighlights(q.id)) {
+        const pen = map.toPen.get(`${q.id}\u0000${h.field}`)
+        if (pen) fromQuestions.push({ ...h, field: pen })
+      }
+    }
+    return [...mine, ...fromQuestions]
+  }
+  const save = (list: Highlight[]) => {
+    const routed = new Map<string, Highlight[]>()
+    const rest: Highlight[] = []
+    for (const h of list) {
+      const to = map.fromPen.get(h.field)
+      if (to) routed.set(to.qid, [...(routed.get(to.qid) ?? []), { ...h, field: to.field }])
+      else rest.push(h)
+    }
+    for (const q of questions) {
+      const fields = new Set(q.choices.map((c) => `choice_${c.label}`).concat(['passage', 'passage_stem']))
+      const existing = loadHighlights(q.id)
+      const keep = existing.filter((h) => !(fields.has(h.field) && map.toPen.has(`${q.id}\u0000${h.field}`)))
+      const next = [...keep, ...(routed.get(q.id) ?? [])]
+      if (JSON.stringify(next) !== JSON.stringify(existing)) saveHighlights(q.id, next)
+    }
+    saved.save(rest)
+  }
   const boxRef = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(true)
   useEffect(() => {
@@ -623,8 +696,8 @@ function CaseCard({
       ].filter(Boolean).join(' · ')
     : `${group.count}회 출제`
   return (
-    <div className={`bg-card border border-border rounded-xl p-3.5 space-y-2 transition-opacity ${seen ? 'opacity-60' : ''}`}>
-      <PenScope on={expanded} groupKey={group.key}>
+    <div data-case-key={group.key} className={`bg-card border border-border rounded-xl p-3.5 space-y-2 transition-opacity ${seen ? 'opacity-60' : ''}`}>
+      <PenScope on={expanded} groupKey={group.key} questions={group.questions}>
       {/* 헤더(요지·횟수·판례번호 줄)를 누르면 펼치고 접는다. 키보드는 오른쪽 ▸/▾ 버튼이 맡는다(aria-expanded).
           별은 헤더 클릭으로 번지지 않게 막는다 */}
       <div
@@ -1086,9 +1159,65 @@ export function CasesTab({
     setUnits((prev) => prev.filter((u) => allowed.has(u)))
   }
 
+  // ── 다른 판례로 넘어가기 ──
+  // 목록에 보이면 그 카드를 펼쳐 그 자리로, 필터·검색에 가려져 있으면 필터를 풀고 그 판례만 찾아 보여준다.
+  // 필터를 풀었을 때는 위에 "원래 목록으로" 버튼을 둔다
+  const knownKeys = useMemo(() => new Set(digest.groups.map((g) => g.key)), [digest.groups])
+  const [jumpBack, setJumpBack] = useState<{ label: string; restore: () => void } | null>(null)
+  const pendingScroll = useRef<string | null>(null)
+  const jumpApi = useMemo(
+    () => ({
+      has: (n: string) => knownKeys.has(normalizeCaseNumber(n)),
+      go: (n: string) => {
+        const key = normalizeCaseNumber(n)
+        if (!knownKeys.has(key)) return
+        setExpanded((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
+        pendingScroll.current = key
+        if (visibleKeys.includes(key)) {
+          setScrollTick((t) => t + 1)
+          return
+        }
+        const snap = { years, subjects, units, examTypes, examMonths, examYears, query, onlyFav, onlyMarked, origin }
+        setJumpBack({
+          label: n,
+          restore: () => {
+            setYears(snap.years); setSubjects(snap.subjects); setUnits(snap.units); setExamTypes(snap.examTypes)
+            setExamMonths(snap.examMonths); setExamYears(snap.examYears); setQuery(snap.query)
+            setOnlyFav(snap.onlyFav); setOnlyMarked(snap.onlyMarked); setOrigin(snap.origin)
+            setJumpBack(null)
+          },
+        })
+        setYears(null); setSubjects([]); setUnits([]); setExamTypes([]); setExamMonths([]); setExamYears([])
+        setOnlyFav(false); setOnlyMarked(false); setOrigin('all'); setQuery(n)
+      },
+    }),
+    [knownKeys, visibleKeys, years, subjects, units, examTypes, examMonths, examYears, query, onlyFav, onlyMarked, origin]
+  )
+  const [scrollTick, setScrollTick] = useState(0)
+  useEffect(() => {
+    const key = pendingScroll.current
+    if (!key || !visibleKeys.includes(key) || !expanded.has(key)) return
+    const id = window.setTimeout(() => {
+      const el = Array.from(document.querySelectorAll<HTMLElement>('[data-case-key]')).find((e) => e.dataset.caseKey === key)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        pendingScroll.current = null
+      }
+    }, 60)
+    return () => window.clearTimeout(id)
+  }, [visibleKeys, expanded, scrollTick])
+
   return (
     <NoteMarksContext.Provider value={noteMarks}>
+    <CaseJumpContext.Provider value={jumpApi}>
     <div className="space-y-4 max-w-2xl mx-auto">
+      {jumpBack && (
+        <div className="sticky top-0 z-10 flex items-center gap-2 rounded-lg border border-primary/40 bg-card px-3 py-2 text-xs shadow">
+          <span className="text-foreground">‘{jumpBack.label}’로 이동하면서 필터를 풀었어요</span>
+          <button onClick={jumpBack.restore} className="ml-auto text-primary font-medium hover:opacity-80">원래 목록으로</button>
+          <button onClick={() => setJumpBack(null)} className="text-muted-foreground hover:text-foreground" aria-label="닫기">✕</button>
+        </div>
+      )}
       <div>
         <h2 className="text-lg font-bold text-foreground mb-1">기출판례</h2>
         <p className="text-sm text-muted-foreground">
@@ -1506,6 +1635,7 @@ export function CasesTab({
         </>
       )}
     </div>
+    </CaseJumpContext.Provider>
     </NoteMarksContext.Provider>
   )
 }
