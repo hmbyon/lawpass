@@ -422,9 +422,12 @@ export function filterCases(
   // 그런 선택형이 없는 판례는 단원을 알 수 없어 빠진다. 단원을 안 고른 과목은 선택형과 같이 걸리지 않는다
   const caseStudyMatches = (g: CaseGroup, s: Extract<CaseSource, { kind: 'caseStudy' }>): boolean => {
     const subject = caseStudySubjectLabel(s.subject)
-    if (subjects.length > 0 && !subjects.includes(subject)) return false
     const related = RECORD_RELATED_SUBJECTS[subject] ?? [subject]
-    if (related.some((r) => unitsFor(r).length > 0)) {
+    const unitsChosen = related.some((r) => unitsFor(r).length > 0)
+    // 단원을 골랐으면 기록형은 자기 과목 칩('민사')이 아니라 연관된 선택형 과목 칩('민법')으로도 걸린다 —
+    // 과목 칩을 골라 단원을 고르는 게 보통이라, 이걸 막으면 기록형은 단원을 골라도 늘 빠진다
+    if (subjects.length > 0 && !subjects.includes(subject) && !(unitsChosen && related.some((r) => subjects.includes(r)))) return false
+    if (unitsChosen) {
       const ok = g.questions.some((q) => {
         if (!related.includes(q.subject)) return false
         const only = unitsFor(q.subject)
