@@ -87,8 +87,14 @@ assert.ok(!r1.dated.some((g) => g.key === '1995다8713'), '선고일이 있는 �
 // 5. 과목 필터와 AND: 사례형 '민소' → 선택형 칩의 '민사소송법'
 assert.deepEqual(screen(uni, { years: null, subjects: ['민사소송법'] }, 'caseStudy').undated.map((g) => g.key), ['2003다2'])
 assert.equal(n('caseStudy', { years: null, subjects: ['민법'] }), 3)
-// 사례형에는 단원이 없다 — 그 과목 단원을 고르면 사례형 출처는 빠진다
-assert.equal(n('caseStudy', { years: null, subjects: ['민법'], units: ['채권총론'] }), 0)
+// 사례형에는 단원이 없다 — 그 과목 단원을 고르면 같은 판례를 인용한 선택형 문제의 단원을 빌린다
+const keysOf = (origin: CaseOrigin, o: Opts) => { const r = screen(uni, o, origin); return [...r.dated, ...r.undated].map((g) => g.key).sort() }
+assert.deepEqual(keysOf('caseStudy', { years: null, subjects: ['민법'], units: ['채권총론'] }), ['2001다46730'], '채권총론 선택형(o1)이 인용한 판례만')
+assert.deepEqual(keysOf('caseStudy', { years: null, subjects: ['민법'], units: ['물권법'] }), ['1995다8713', '2001다46730'])
+// 선택형에 없는 사례형 전용 판례(2002다1)는 단원을 알 수 없어 단원을 고르면 빠진다
+assert.ok(!keysOf('all', { years: null, units: ['채권총론'] }).includes('2002다1'))
+// 다른 과목 단원만 골랐으면 사례형 민법 출처는 영향이 없다 (선택형이 단원 없는 과목을 통과시키는 것과 같다)
+assert.deepEqual(keysOf('caseStudy', { years: null, units: ['범죄론'] }), keysOf('caseStudy', { years: null }), '형법 단원 선택은 민법·민소 사례형에 영향 없음')
 // 시험 유형: 사례형 '모의' → '모의고사'
 assert.deepEqual(screen(uni, { years: null, examTypes: ['모의고사'] }, 'caseStudy').dated.map((g) => g.key), ['1995다8713'])
 

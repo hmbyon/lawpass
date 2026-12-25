@@ -363,6 +363,13 @@ export function mergeUnitSelection(subject: string, current: string[], next: str
  */
 // 사례형 과목 이름 → 선택형 과목 이름 (필터 칩은 선택형 이름으로 그려진다)
 export const CASE_STUDY_SUBJECT: Record<CaseSubject, Subject> = { 민법: '민법', 민소: '민사소송법' }
+// 기록형이 걸치는 선택형 과목 — 기록형 문항의 단원을 같은 판례의 선택형 문제에서 빌릴 때 쓴다.
+// 기록형 과목 이름은 데이터에 따라 '공법'/'공법 기록형' 두 가지로 온다
+export const RECORD_RELATED_SUBJECTS: Record<string, string[]> = {
+  '공법': ['헌법', '행정법'], '공법 기록형': ['헌법', '행정법'],
+  '민사': ['민법', '민사소송법', '상법'], '민사 기록형': ['민법', '민사소송법', '상법'],
+  '형사': ['형법', '형사소송법'], '형사 기록형': ['형법', '형사소송법'],
+}
 // 표에 없는 사례형 과목('공법 기록형' 등)은 그 이름 그대로 쓴다
 export function caseStudySubjectLabel(subject: string): string {
   return CASE_STUDY_SUBJECT[subject] ?? subject
@@ -409,12 +416,22 @@ export function filterCases(
     return got
   }
 
-  // 사례형 문항이 조건에 드는가. 과목·시험유형은 선택형 이름으로 옮겨 견준다.
-  // 사례형에는 단원이 없다 — 그 과목의 단원을 골랐으면 사례형 출처는 빠진다
-  const caseStudyMatches = (s: Extract<CaseSource, { kind: 'caseStudy' }>): boolean => {
+  // 사례형·기록형 문항이 조건에 드는가. 과목·시험유형은 선택형 이름으로 옮겨 견준다.
+  // 사례형·기록형에는 단원이 없다 — 연관된 선택형 과목에서 단원을 골랐으면, 같은 판례를 인용한
+  // 그 과목 선택형 문제의 단원을 빌려 견준다(기록형은 과목이 둘 이상이라 연관 과목 전부).
+  // 그런 선택형이 없는 판례는 단원을 알 수 없어 빠진다. 단원을 안 고른 과목은 선택형과 같이 걸리지 않는다
+  const caseStudyMatches = (g: CaseGroup, s: Extract<CaseSource, { kind: 'caseStudy' }>): boolean => {
     const subject = caseStudySubjectLabel(s.subject)
     if (subjects.length > 0 && !subjects.includes(subject)) return false
-    if (unitsFor(subject).length > 0) return false
+    const related = RECORD_RELATED_SUBJECTS[subject] ?? [subject]
+    if (related.some((r) => unitsFor(r).length > 0)) {
+      const ok = g.questions.some((q) => {
+        if (!related.includes(q.subject)) return false
+        const only = unitsFor(q.subject)
+        return only.length === 0 || only.includes(q.unit?.trim() ?? '')
+      })
+      if (!ok) return false
+    }
     const examType: ExamType = s.examType === '변시' ? '변호사시험' : '모의고사'
     if (examTypes.length > 0 && !examTypes.includes(examType)) return false
     if ((examTypes.length === 0 || examTypes.includes('모의고사')) && examMonths.length > 0 && s.examType === '모의') {
@@ -431,7 +448,7 @@ export function filterCases(
     if (!inPeriod(g.year, years, now)) return false
     if (subjects.length === 0 && units.length === 0 && examTypes.length === 0 && examYears.length === 0) return true
     if (origin && origin !== 'objective') {
-      const cs = g.sources.some((s) => s.kind === 'caseStudy' && caseStudySourceIn(s, origin) && caseStudyMatches(s))
+      const cs = g.sources.some((s) => s.kind === 'caseStudy' && caseStudySourceIn(s, origin) && caseStudyMatches(g, s))
       if (cs) return true
       if (origin !== 'all') return false
     }
