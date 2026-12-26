@@ -17,7 +17,7 @@ import {
 import {
   buildUnifiedCaseDigest, filterCases, sortCases, periodLabel, PERIOD_OPTIONS, examYearLabel,
   findCaseMentions, allExplanationText, previewMention, selectedUnitsOf, mergeUnitSelection,
-  searchCases, inOrigin, caseStudySubjectLabel, subjectsOfCase, caseStudyProblemCount, casesSummaryTail, recordProblemCount, caseStudySourceIn,
+  searchCases, inOrigin, caseStudySubjectLabel, subjectsOfCase, caseStudySourceSubjects, caseStudyProblemCount, casesSummaryTail, recordProblemCount, caseStudySourceIn,
   stripBucketLabels, groupCaseStudySources, caseStudyExamLabel, caseStudyQuestionLabel, caseNumberSpans,
   toggleExpanded, allVisibleExpanded, setVisibleExpanded, expandAllNeedsConfirm, normalizeCaseNumber,
   type CaseGroup, type CaseSort, type CaseOrigin, type CaseSource,
@@ -947,10 +947,6 @@ export function CasesTab({
   // v1 색인(문항 cases 없음)이나 색인 없음이면 화면이 예전과 한 글자도 다르지 않다
   const unified = useMemo(() => digest.groups.some((g) => g.counts.caseStudy > 0 || g.counts.record > 0), [digest.groups])
   const [origin, setOrigin] = useState<CaseOrigin>('all')
-  const recordSubjects = useMemo(
-    () => new Set(digest.groups.flatMap((g) => g.sources.flatMap((s) => (s.kind === 'caseStudy' && s.record ? [caseStudySubjectLabel(s.subject)] : [])))),
-    [digest.groups]
-  )
   useEffect(() => {
     try {
       const saved = localStorage.getItem(ORIGIN_KEY)
@@ -961,11 +957,6 @@ export function CasesTab({
   }, [])
   function changeOrigin(next: CaseOrigin) {
     setOrigin(next)
-    // 기록형 칩과 나머지 칩은 과목 칩이 서로 다르다. 안 보이게 된 과목이 골라진 채 남으면 결과가 0건이 된다
-    if (next !== 'all') {
-      const isRecord = (s: string) => recordSubjects.has(s)
-      changeSubjects(subjects.filter((s) => isRecord(s) === (next === 'record')))
-    }
     try {
       localStorage.setItem(ORIGIN_KEY, next)
     } catch {
@@ -1110,8 +1101,8 @@ export function CasesTab({
     const fromCaseStudy =
       effectiveOrigin === 'objective'
         ? []
-        : groups.flatMap((g) => g.sources.flatMap((s) => (s.kind === 'caseStudy' && caseStudySourceIn(s, effectiveOrigin) ? [caseStudySubjectLabel(s.subject)] : [])))
-    // 기록형 칩에서는 기록형 과목만 — 선택형 과목은 넣지 않는다
+        : groups.flatMap((g) => g.sources.flatMap((s) => (s.kind === 'caseStudy' && caseStudySourceIn(s, effectiveOrigin) ? caseStudySourceSubjects(g, s) : [])))
+    // 기록형 칩에서는 기록형 출처의 과목만 — 같은 판례의 선택형 과목은 넣지 않는다
     const fromObjective = effectiveOrigin === 'record' ? [] : groups.flatMap((g) => g.subjects)
     return Array.from(new Set([...fromObjective, ...fromCaseStudy]))
   }, [digest.groups, effectiveOrigin])
@@ -1335,8 +1326,8 @@ export function CasesTab({
             <div className="space-y-2">
               <label className="text-xs font-medium text-muted-foreground">과목 (복수 선택)</label>
               <FilterChips
-                // 기록형 과목(공법·민사·형사)은 시험 과목이 아니라 기록형 칩 안에서만 칩으로 보인다
-                options={effectiveOrigin === 'record' ? availableSubjects : Object.keys(SUBJECT_UNITS)}
+                // 어느 출처 칩에서나 일곱 과목이다. 기록형 판례는 단원·같은 판례의 선택형 과목으로 과목이 정해진다
+                options={Object.keys(SUBJECT_UNITS)}
                 selected={subjects}
                 onChange={changeSubjects}
                 available={availableSubjects}
