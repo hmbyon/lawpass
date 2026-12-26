@@ -17,7 +17,7 @@ import {
   groupBySource, makeSourceLabeler, examMonthOf, examMonthValue, EXAM_MONTH_OPTIONS, type ExamMonthLabel,
 } from '@/lib/questionSource'
 import {
-  buildUnifiedCaseDigest, filterCases, sortCases, periodLabel, PERIOD_OPTIONS, examYearLabel,
+  buildUnifiedCaseDigest, filterCases, sortCases, withFilteredCounts, periodLabel, PERIOD_OPTIONS, examYearLabel,
   findCaseMentions, allExplanationText, previewMention, selectedUnitsOf, mergeUnitSelection,
   searchCases, questionMatcher, inOrigin, caseStudySubjectLabel, subjectsOfCase, caseStudySourceSubjects, caseStudyProblemCount, casesSummaryTail, recordProblemCount, caseStudySourceIn,
   stripBucketLabels, groupCaseStudySources, caseStudyExamLabel, caseStudyQuestionLabel, caseNumberSpans,
@@ -1151,8 +1151,13 @@ export function CasesTab({
   )
   // 선고일을 모르는 판례는 기간과 무관하게 늘 따로 보여준다 (숨기면 재파싱할지 정할 수 없다).
   // 사례형에만 나온 판례도 선고일이 없어 여기에 든다. 출제 횟수는 고른 칩 기준으로 센다
-  const dated = useMemo(() => sortCases(inRange.filter((g) => g.year !== null), sort, effectiveOrigin), [inRange, sort, effectiveOrigin])
-  const undated = useMemo(() => sortCases(inRange.filter((g) => g.year === null), sort, effectiveOrigin), [inRange, sort, effectiveOrigin])
+  // 칩(과목·단원·시험유형·회차·출제연도)을 골랐으면 출제 횟수도 그 조건에 드는 것만 센다. 카드의 숫자와 출제횟수순 정렬이 같은 숫자를 쓴다
+  const counted = useMemo(
+    () => withFilteredCounts(inRange, { subjects, units, examTypes, examMonths, examYears }),
+    [inRange, subjects, units, examTypes, examMonths, examYears]
+  )
+  const dated = useMemo(() => sortCases(counted.filter((g) => g.year !== null), sort, effectiveOrigin), [counted, sort, effectiveOrigin])
+  const undated = useMemo(() => sortCases(counted.filter((g) => g.year === null), sort, effectiveOrigin), [counted, sort, effectiveOrigin])
   // 출처 칩에 붙일 숫자 — 다른 조건(검색·과목·기간…)은 그대로 두고 칩만 바꿨을 때 보일 판례 수
   const originCounts = useMemo(() => {
     if (!unified) return null

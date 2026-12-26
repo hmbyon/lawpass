@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CASE_SUMMARY_CLUSTERS } from '../lib/caseSummaryClusters'
-import { buildCaseDigest, buildUnifiedCaseDigest, normalizeCaseNumber, caseStudyProblemCount, caseStudySubjectLabel, filterCases, inOrigin, mergeUnitSelection, originCount, questionMatcher, recordProblemCount, selectedUnitsOf, subjectsOfCase, type CaseDigest, type CaseOrigin } from '../lib/caseDigest'
+import { buildCaseDigest, buildUnifiedCaseDigest, normalizeCaseNumber, caseStudyProblemCount, caseStudySubjectLabel, filterCases, inOrigin, mergeUnitSelection, originCount, questionMatcher, withFilteredCounts, recordProblemCount, selectedUnitsOf, subjectsOfCase, type CaseDigest, type CaseOrigin } from '../lib/caseDigest'
 import { isRecordCard } from '../lib/caseStudy/group'
 import { RECORD_CASE_UNITS } from '../lib/record/caseUnits'
 import { SUBJECT_UNITS } from '../lib/units'
@@ -309,4 +309,20 @@ if (!objDir || !caseDir) {
   const g2 = buildUnifiedCaseDigest([mk('a', 1, m1), mk('b', 2, m1 + ' ')]).groups[0]
   assert.equal(g2.otherSummaries, 0, '공백만 다른 같은 문구는 하나')
   console.log('ok   CASE_SUMMARY_CLUSTERS')
+}
+
+// ── 칩을 고르면 출제 횟수도 그 조건에 드는 것만 센다: withFilteredCounts ──
+{
+  const key = '2020다1'
+  const mk = (id: string, no: number, subject: string, year: number) =>
+    ({ id, no, subject, examType: '변호사시험', year, cases: [{ caseNumber: key, summary: '요약 ' + id }] }) as unknown as Question
+  const groups = buildUnifiedCaseDigest([mk('a', 1, '민법', 2021), mk('b', 2, '민법', 2022), mk('c', 3, '헌법', 2022)]).groups
+  assert.equal(withFilteredCounts(groups, {}), groups, '칩을 안 골랐으면 그대로')
+  const f = withFilteredCounts(groups, { examYears: ['2022'] })[0]
+  assert.deepEqual([f.counts.objective, f.count, f.counts.total], [2, 2, 2])
+  const f2 = withFilteredCounts(groups, { subjects: ['민법'], examYears: ['2022'] })[0]
+  assert.deepEqual([f2.counts.objective, f2.count], [1, 1])
+  assert.equal(f2.questions.length, 3, 'questions 는 그대로')
+  assert.equal(groups[0].counts.objective, 3, '원본은 바뀌지 않는다')
+  console.log('ok   withFilteredCounts')
 }

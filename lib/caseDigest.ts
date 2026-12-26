@@ -499,31 +499,18 @@ export function questionMatcher(opts: {
   }
 }
 
-export function filterCases(
-  groups: CaseGroup[],
-  opts: {
-    years?: number | null
-    subjects?: string[]
-    units?: string[]
-    examTypes?: ExamType[]
-    examMonths?: ExamMonthLabel[]
-    /** 출제연도 라벨("2025"). 변호사시험·모의고사에 똑같이 걸리고, 6/8/10모와 함께 걸면 "2025년 6모"로 좁혀진다 */
-    examYears?: string[]
-    now?: Date
-    /** 출처 칩. 주면 그 출처에서 인용된 판례만 남기고, 과목 등 조건도 그 출처에서 판정한다. 안 주면 예전과 같다 */
-    origin?: CaseOrigin
-  }
-): CaseGroup[] {
-  const {
-    years = null,
-    subjects = [],
-    units = [],
-    examTypes = [],
-    examMonths = [],
-    examYears = [],
-    now = new Date(),
-    origin,
-  } = opts
+/**
+ * 사례형·기록형 문항 하나가 고른 칩(과목·단원·시험유형·회차·연도)에 드는가. filterCases 가 사례형·기록형 출처를 거르는 기준과 같다.
+ * 화면이 칩에 맞춰 출제 횟수를 다시 세는 데도 쓴다
+ */
+export function caseStudyMatcher(opts: {
+  subjects?: string[]
+  units?: string[]
+  examTypes?: ExamType[]
+  examMonths?: ExamMonthLabel[]
+  examYears?: string[]
+}): (g: CaseGroup, s: Extract<CaseSource, { kind: 'caseStudy' }>) => boolean {
+  const { subjects = [], units = [], examTypes = [], examMonths = [], examYears = [] } = opts
   // 과목별로 한 번만 추려 둔다. 문제마다 다시 계산하면 목록 전체를 훑는 일이 반복된다
   const chosen = new Map<string, string[]>()
   const unitsFor = (subject: string): string[] => {
@@ -568,6 +555,35 @@ export function filterCases(
     if (examYears.length > 0 && s.year && !examYears.includes(examYearLabel(s.year))) return false
     return true
   }
+  return caseStudyMatches
+}
+
+export function filterCases(
+  groups: CaseGroup[],
+  opts: {
+    years?: number | null
+    subjects?: string[]
+    units?: string[]
+    examTypes?: ExamType[]
+    examMonths?: ExamMonthLabel[]
+    /** 출제연도 라벨("2025"). 변호사시험·모의고사에 똑같이 걸리고, 6/8/10모와 함께 걸면 "2025년 6모"로 좁혀진다 */
+    examYears?: string[]
+    now?: Date
+    /** 출처 칩. 주면 그 출처에서 인용된 판례만 남기고, 과목 등 조건도 그 출처에서 판정한다. 안 주면 예전과 같다 */
+    origin?: CaseOrigin
+  }
+): CaseGroup[] {
+  const {
+    years = null,
+    subjects = [],
+    units = [],
+    examTypes = [],
+    examMonths = [],
+    examYears = [],
+    now = new Date(),
+    origin,
+  } = opts
+  const caseStudyMatches = caseStudyMatcher({ subjects, units, examTypes, examMonths, examYears })
 
   const matchQuestion = questionMatcher({ subjects, units, examTypes, examMonths, examYears })
   return groups.filter((g) => {
@@ -584,6 +600,32 @@ export function filterCases(
 }
 
 
+
+/**
+ * 고른 칩(과목·단원·시험유형·회차·출제연도)에 드는 출처만 세어 출제 횟수를 다시 센다.
+ * 칩을 하나도 안 골랐으면 groups 를 그대로 돌려준다. 선고 시기(years)는 판례 자체를 거르는 조건이라 세는 데 쓰지 않는다.
+ * count·counts 만 바뀌고 questions·sources 는 그대로다(요약·메모·표시가 흔들리지 않게)
+ */
+export function withFilteredCounts(
+  groups: CaseGroup[],
+  opts: { subjects?: string[]; units?: string[]; examTypes?: ExamType[]; examMonths?: ExamMonthLabel[]; examYears?: string[] }
+): CaseGroup[] {
+  const { subjects = [], units = [], examTypes = [], examMonths = [], examYears = [] } = opts
+  if (subjects.length === 0 && units.length === 0 && examTypes.length === 0 && examMonths.length === 0 && examYears.length === 0) return groups
+  const matchQuestion = questionMatcher(opts)
+  const matchCaseStudy = caseStudyMatcher(opts)
+  return groups.map((g) => {
+    const objective = g.questions.filter(matchQuestion).length
+    let caseStudy = 0
+    let record = 0
+    for (const s of g.sources) {
+      if (s.kind !== 'caseStudy' || !matchCaseStudy(g, s)) continue
+      if (s.record) record++
+      else caseStudy++
+    }
+    return { ...g, count: objective, counts: { objective, caseStudy, record, total: objective + caseStudy + record } }
+  })
+}
 
 /**
  * 검색어 한 줄로 목록을 더 좁힌다.
