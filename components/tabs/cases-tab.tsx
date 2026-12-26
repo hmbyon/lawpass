@@ -1067,8 +1067,8 @@ export function CasesTab({
     if (expanded.has(key) && openId?.startsWith(`${key}|`)) setOpenId(null)
     setExpanded((prev) => toggleExpanded(prev, key))
   }
-  // 기본은 최근 5개년·출제횟수순. 탭 이름이 '기출판례'인 만큼 전체도 한 번에 볼 수 있게 둔다
-  const [years, setYears] = useState<number | null>(5)
+  // 기본은 선고 시기 전체·출제횟수순. 선고 시기를 좁히면 오래전에 선고된 판례는 목록에서 빠지므로 처음엔 전부 보여준다
+  const [years, setYears] = useState<number | null>(null)
   const [subjects, setSubjects] = useState<string[]>([])
   const [units, setUnits] = useState<string[]>([])
   const [examTypes, setExamTypes] = useState<ExamType[]>([])
