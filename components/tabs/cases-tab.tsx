@@ -708,7 +708,7 @@ function CaseCard({
       ].filter(Boolean).join(' · ')
     : `${group.count}회 출제`
   return (
-    <div data-case-key={group.key} className={`bg-card border border-border rounded-xl p-3.5 space-y-2 transition-opacity ${seen ? 'opacity-60' : ''}`}>
+    <div data-case-key={group.key} className="bg-card border border-border rounded-xl p-3.5 space-y-2">
       <PenScope on={expanded} groupKey={group.key} questions={group.questions}>
       {/* 헤더(요지·횟수·판례번호 줄)를 누르면 펼치고 접는다. 키보드는 오른쪽 ▸/▾ 버튼이 맡는다(aria-expanded).
           별은 헤더 클릭으로 번지지 않게 막는다 */}
