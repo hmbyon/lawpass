@@ -19,7 +19,7 @@ import {
 import {
   buildUnifiedCaseDigest, filterCases, sortCases, periodLabel, PERIOD_OPTIONS, examYearLabel,
   findCaseMentions, allExplanationText, previewMention, selectedUnitsOf, mergeUnitSelection,
-  searchCases, inOrigin, caseStudySubjectLabel, subjectsOfCase, caseStudySourceSubjects, caseStudyProblemCount, casesSummaryTail, recordProblemCount, caseStudySourceIn,
+  searchCases, questionMatcher, inOrigin, caseStudySubjectLabel, subjectsOfCase, caseStudySourceSubjects, caseStudyProblemCount, casesSummaryTail, recordProblemCount, caseStudySourceIn,
   stripBucketLabels, groupCaseStudySources, caseStudyExamLabel, caseStudyQuestionLabel, caseNumberSpans,
   toggleExpanded, allVisibleExpanded, setVisibleExpanded, expandAllNeedsConfirm, normalizeCaseNumber, citingChoiceLabels,
   type CaseGroup, type CaseSort, type CaseOrigin, type CaseSource,
@@ -49,6 +49,8 @@ const NoteMarksContext = createContext<Map<string, NoteMark>>(new Map())
 // 오답노트(문제 id → 노트). 문제 화면에 내 답·헷갈림을 그리려고 쓴다
 // 판례 카드별 내 메모(키워드 한 줄 등). 요지와 판례번호 줄 사이에 보이고, 펼친 카드의 🖊️ 로 쓴다
 // 출처 라벨(2023 변시 등)을 붙이는 판단자. 문제집 전체를 한 번만 훑어 만들고 모든 카드가 나눠 쓴다
+// 고른 칩(과목·단원·시험유형·회차·연도)에 드는 문제인지 가리는 판단자. 칩을 안 골랐으면 null — 요약 강조는 이것으로 한다
+const FilterMatchContext = createContext<((q: Question) => boolean) | null>(null)
 const SourceLabelerContext = createContext<((q: Question) => string) | null>(null)
 const CaseMemoContext = createContext<{ memos: CaseMemoMap; setMemo: (key: string, text: string) => void }>({ memos: {}, setMemo: () => {} })
 // 내가 한 번이라도 채점해 본 문제 id (문제번호 버튼을 강조한다)
@@ -656,6 +658,9 @@ function CaseCard({
   const hasCaseStudy = caseStudySources.length > 0
   const hasRecord = recordSources.length > 0
   const hasObjective = showObjective && group.questions.length > 0
+  // 고른 칩에 드는 요약은 진하게, 안 드는 요약은 흐리게 — 칩을 골랐고 요약마다 갈릴 때만 (모두 같으면 그대로)
+  const matchQ = useContext(FilterMatchContext)
+  const repMatches = matchQ ? group.summaryQuestions.some(matchQ) : true
   // 대표 요지 말고 다른 요약들(접힌 카드에서도 보인다). 출처 라벨은 목록 전체가 한 번 만든 판단자로 붙인다
   const labelOf = useContext(SourceLabelerContext)
   const otherSummaryItems = useMemo(
@@ -669,10 +674,12 @@ function CaseCard({
         const where = stripBucketLabels(Array.from(buckets, ([label, questions]) => ({ label, questions })))
           .map((b) => `${b.label} ${b.questions.map((q) => `${q.no}번`).join('·')}`)
           .join(' / ')
-        return { text: it.text, where }
+        return { text: it.text, where, match: matchQ ? it.questions.some(matchQ) : true }
       }),
-    [group.otherSummaryList, labelOf]
+    [group.otherSummaryList, labelOf, matchQ]
   )
+  const emphasize = !!matchQ && (repMatches || otherSummaryItems.some((it) => it.match)) && (!repMatches || otherSummaryItems.some((it) => !it.match))
+  const toneOf = (match: boolean) => (!emphasize ? '' : match ? 'font-semibold' : 'text-muted-foreground')
   // 내 메모. 접힌 카드에서는 한 줄만 보이고, 펼친 카드의 🖊️ 로 쓰고 고친다
   const { memos, setMemo } = useContext(CaseMemoContext)
   const memo = memoText(memos, group.key)
@@ -753,7 +760,7 @@ function CaseCard({
           ✓
         </button>
         {group.summary ? (
-          <p className="flex-1 text-sm text-foreground leading-relaxed">
+          <p className={`flex-1 text-sm leading-relaxed ${emphasize && !repMatches ? 'text-muted-foreground' : 'text-foreground'} ${toneOf(repMatches) === 'font-semibold' ? 'font-semibold' : ''}`}>
             <SummaryText groupKey={group.key} text={group.summary} />
           </p>
         ) : (
@@ -797,7 +804,7 @@ function CaseCard({
             <li key={it.text} className="flex gap-1.5 text-xs leading-relaxed">
               <span aria-hidden className="shrink-0 text-muted-foreground">•</span>
               <div className="min-w-0 flex-1">
-                <p className="text-foreground">
+                <p className={`${emphasize && !it.match ? '' : 'text-foreground'} ${toneOf(it.match)}`}>
                   <SummaryText groupKey={group.key} text={it.text} id="os" />
                 </p>
                 <p className="text-[11px] text-muted-foreground">{it.where}</p>
@@ -1051,6 +1058,14 @@ export function CasesTab({
   }
   // 통합 화면이 아니면 늘 선택형 기준 — counts.objective 는 count 와 같아 숫자·정렬이 예전 그대로다
   const effectiveOrigin: CaseOrigin = unified ? origin : 'objective'
+  // 칩을 골랐으면 그 조건에 드는 문제의 요약을 카드에서 강조한다(사례형·기록형 출처만 볼 때는 요약이 선택형 것이라 강조하지 않는다)
+  const filterMatcher = useMemo(
+    () =>
+      (subjects.length > 0 || units.length > 0 || examTypes.length > 0 || examMonths.length > 0 || examYears.length > 0) && (effectiveOrigin === 'all' || effectiveOrigin === 'objective')
+        ? questionMatcher({ subjects, units, examTypes, examMonths, examYears })
+        : null,
+    [subjects, units, examTypes, examMonths, examYears, effectiveOrigin]
+  )
   const [openId, setOpenId] = useState<string | null>(null)
   // 펼친 판례 카드(정규화한 판례번호). 이 화면에만 있는 메모리 상태라 필터·칩·검색·정렬을 바꿔도,
   // 사례형 카드에 갔다 돌아와도 그대로다(판례 화면은 숨길 뿐 언마운트하지 않는다). 저장하지 않는다
@@ -1320,6 +1335,7 @@ export function CasesTab({
     <NoteMarksContext.Provider value={noteMarks}>
     <SolvedIdsContext.Provider value={solvedIds}>
     <SourceLabelerContext.Provider value={sourceLabeler}>
+    <FilterMatchContext.Provider value={filterMatcher}>
     <CaseMemoContext.Provider value={caseMemos}>
     <WrongNotesContext.Provider value={notesById}>
     <CaseJumpContext.Provider value={jumpApi}>
@@ -1766,6 +1782,7 @@ export function CasesTab({
     </CaseJumpContext.Provider>
     </WrongNotesContext.Provider>
     </CaseMemoContext.Provider>
+    </FilterMatchContext.Provider>
     </SourceLabelerContext.Provider>
     </SolvedIdsContext.Provider>
     </NoteMarksContext.Provider>

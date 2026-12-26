@@ -89,6 +89,7 @@ export interface CaseGroup {
   court?: string
   summary: string // 대표 요지. 문제마다 조금씩 다르게 요약될 수 있어 가장 긴 것을 쓴다
   otherSummaries: number // 대표와 다른 요지가 몇 개 더 있는지
+  summaryQuestions: Question[] // 대표 요지를 쓴 문제들 (고른 칩에 드는 요약을 강조할 때 견준다)
   // 대표를 뺀 다른 요약 전부. 문제마다 같은 판례의 다른 쟁점을 요약해 두므로, 대표 한 줄에 없는 키워드는 여기에 있다.
   // 같은 문구는 하나로 모으고 인용한 문제를 붙인다. 많은 문제가 쓴 요약, 긴 요약 순
   otherSummaryList: { text: string; questions: Question[] }[]
@@ -269,6 +270,7 @@ export function buildUnifiedCaseDigest(questions: Question[], caseIndex?: CaseIn
       court: g.refs.find((r) => r.court?.trim())?.court,
       summary,
       otherSummaries,
+      summaryQuestions: g.refs.map((r, i) => (r.summary ?? '').trim() === summary ? g.questions[i] : null).filter((q): q is Question => !!q),
       otherSummaryList: otherSummariesOf(g.refs, g.questions, summary),
       year: decidedYear(decidedDate),
       questions: g.questions,
@@ -430,6 +432,51 @@ export function examYearLabel(year: number): string {
   return String(year)
 }
 
+/**
+ * 선택형 문제 하나가 고른 칩(과목·단원·시험유형·회차·연도)에 드는가. filterCases 가 판례를 거르는 기준과 같다.
+ * 화면이 같은 기준으로 "고른 조건에 해당하는 요약"을 강조하는 데도 쓴다. 칩을 하나도 안 골랐으면 모두 해당한다
+ */
+export function questionMatcher(opts: {
+  subjects?: string[]
+  units?: string[]
+  examTypes?: ExamType[]
+  examMonths?: ExamMonthLabel[]
+  examYears?: string[]
+}): (q: Question) => boolean {
+  const { subjects = [], units = [], examTypes = [], examMonths = [], examYears = [] } = opts
+  const chosen = new Map<string, string[]>()
+  const unitsFor = (subject: string): string[] => {
+    let got = chosen.get(subject)
+    if (!got) {
+      got = selectedUnitsOf(subject, units)
+      chosen.set(subject, got)
+    }
+    return got
+  }
+  return (q) => {
+    if (subjects.length > 0 && !subjects.includes(q.subject)) return false
+    const only = unitsFor(q.subject)
+    if (!(only.length === 0 || only.includes(q.unit?.trim() ?? ''))) return false
+    if (examTypes.length > 0 && !examTypes.includes(q.examType)) return false
+    // 회차(6/8/10모)는 '모의고사'가 범위 안에 있을 때만 의미가 있다 — 명시로 골랐을 때뿐
+    // 아니라 시험유형을 아무것도 안 골라 전체가 암묵적으로 포함된 때(examTypes가 빈
+    // 배열)도 '모의고사'가 범위 안이므로 같이 적용한다. 월을 못 읽은 문제는 (다른
+    // 필터들의 '미상' 처리와 같은 원칙으로) 거르지 않는다
+    if (
+      (examTypes.length === 0 || examTypes.includes('모의고사')) &&
+      examMonths.length > 0 &&
+      q.examType === '모의고사'
+    ) {
+      const month = examMonthOf(q.sourceFile)
+      if (month && !examMonths.includes(examMonthLabel(month))) return false
+    }
+    // 출제연도는 시험유형과 무관하게 같은 연도 칩 하나로 건다 (문제 풀기 화면과 같은 방식).
+    // 연도를 못 읽은 문제(0)는 (다른 필터들의 '미상' 처리와 같은 원칙으로) 거르지 않는다
+    if (examYears.length > 0 && q.year && !examYears.includes(examYearLabel(q.year))) return false
+    return true
+  }
+}
+
 export function filterCases(
   groups: CaseGroup[],
   opts: {
@@ -500,6 +547,7 @@ export function filterCases(
     return true
   }
 
+  const matchQuestion = questionMatcher({ subjects, units, examTypes, examMonths, examYears })
   return groups.filter((g) => {
     if (origin && !inOrigin(g, origin)) return false
     if (!inPeriod(g.year, years, now)) return false
@@ -509,28 +557,7 @@ export function filterCases(
       if (cs) return true
       if (origin !== 'all') return false
     }
-    return g.questions.some((q) => {
-      if (subjects.length > 0 && !subjects.includes(q.subject)) return false
-      const only = unitsFor(q.subject)
-      if (!(only.length === 0 || only.includes(q.unit?.trim() ?? ''))) return false
-      if (examTypes.length > 0 && !examTypes.includes(q.examType)) return false
-      // 회차(6/8/10모)는 '모의고사'가 범위 안에 있을 때만 의미가 있다 — 명시로 골랐을 때뿐
-      // 아니라 시험유형을 아무것도 안 골라 전체가 암묵적으로 포함된 때(examTypes가 빈
-      // 배열)도 '모의고사'가 범위 안이므로 같이 적용한다. 월을 못 읽은 문제는 (다른
-      // 필터들의 '미상' 처리와 같은 원칙으로) 거르지 않는다
-      if (
-        (examTypes.length === 0 || examTypes.includes('모의고사')) &&
-        examMonths.length > 0 &&
-        q.examType === '모의고사'
-      ) {
-        const month = examMonthOf(q.sourceFile)
-        if (month && !examMonths.includes(examMonthLabel(month))) return false
-      }
-      // 출제연도는 시험유형과 무관하게 같은 연도 칩 하나로 건다 (문제 풀기 화면과 같은 방식).
-      // 연도를 못 읽은 문제(0)는 (다른 필터들의 '미상' 처리와 같은 원칙으로) 거르지 않는다
-      if (examYears.length > 0 && q.year && !examYears.includes(examYearLabel(q.year))) return false
-      return true
-    })
+    return g.questions.some(matchQuestion)
   })
 }
 

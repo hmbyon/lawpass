@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildCaseDigest, buildUnifiedCaseDigest, normalizeCaseNumber, caseStudyProblemCount, caseStudySubjectLabel, filterCases, inOrigin, mergeUnitSelection, originCount, recordProblemCount, selectedUnitsOf, subjectsOfCase, type CaseDigest, type CaseOrigin } from '../lib/caseDigest'
+import { buildCaseDigest, buildUnifiedCaseDigest, normalizeCaseNumber, caseStudyProblemCount, caseStudySubjectLabel, filterCases, inOrigin, mergeUnitSelection, originCount, questionMatcher, recordProblemCount, selectedUnitsOf, subjectsOfCase, type CaseDigest, type CaseOrigin } from '../lib/caseDigest'
 import { isRecordCard } from '../lib/caseStudy/group'
 import { RECORD_CASE_UNITS } from '../lib/record/caseUnits'
 import { SUBJECT_UNITS } from '../lib/units'
@@ -272,4 +272,20 @@ if (!objDir || !caseDir) {
     ['재량권 불행사는 위법하다', ['d']],
   ])
   console.log('ok   otherSummaryList')
+}
+
+// ── 고른 칩에 드는 요약 강조: questionMatcher 와 summaryQuestions ──
+{
+  const mk = (id: string, no: number, subject: string, year: number, summary: string) =>
+    ({ id, no, subject, examType: '변호사시험', year, cases: [{ caseNumber: '2017두38874', summary }] }) as unknown as Question
+  const qs = [mk('a', 1, '행정법', 2023, '대표 요약이 가장 길게 적혀 있다 입국금지'), mk('b', 2, '헌법', 2022, '사증발급 거부'), mk('c', 3, '행정법', 2021, '사증발급 거부')]
+  const g = buildUnifiedCaseDigest(qs).groups[0]
+  assert.deepEqual(g.summaryQuestions.map((q) => q.id), ['a'])
+  const only헌법 = questionMatcher({ subjects: ['헌법'] })
+  assert.equal(g.summaryQuestions.some(only헌법), false)
+  assert.equal(g.otherSummaryList[0].questions.some(only헌법), true)
+  assert.equal(questionMatcher({})(qs[0]), true)
+  assert.equal(questionMatcher({ examYears: ['2021'] })(qs[2]), true)
+  assert.equal(questionMatcher({ examYears: ['2021'] })(qs[0]), false)
+  console.log('ok   questionMatcher·summaryQuestions')
 }
