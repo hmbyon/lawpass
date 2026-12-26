@@ -660,26 +660,26 @@ function CaseCard({
   const hasObjective = showObjective && group.questions.length > 0
   // 고른 칩에 드는 요약은 진하게, 안 드는 요약은 흐리게 — 칩을 골랐고 요약마다 갈릴 때만 (모두 같으면 그대로)
   const matchQ = useContext(FilterMatchContext)
-  const repMatches = matchQ ? group.summaryQuestions.some(matchQ) : true
-  // 대표 요지 말고 다른 요약들(접힌 카드에서도 보인다). 출처 라벨은 목록 전체가 한 번 만든 판단자로 붙인다
+  // 요약 전부(접힌 카드에서도 보인다). 첫 줄은 가장 긴 요약(대표)이고 나머지는 많은 문제가 쓴 순이다. 출처 라벨은 펼쳤을 때만 보인다.
+  // 라벨은 목록 전체가 한 번 만든 판단자로 붙인다
   const labelOf = useContext(SourceLabelerContext)
-  const otherSummaryItems = useMemo(
-    () =>
-      group.otherSummaryList.map((it) => {
-        const buckets = new Map<string, Question[]>()
-        for (const q of it.questions) {
-          const label = labelOf ? labelOf(q) : `${q.year}년`
-          buckets.set(label, [...(buckets.get(label) ?? []), q])
-        }
-        const where = stripBucketLabels(Array.from(buckets, ([label, questions]) => ({ label, questions })))
-          .map((b) => `${b.label} ${b.questions.map((q) => `${q.no}번`).join('·')}`)
-          .join(' / ')
-        return { text: it.text, where, match: matchQ ? it.questions.some(matchQ) : true }
-      }),
-    [group.otherSummaryList, labelOf, matchQ]
-  )
-  const emphasize = !!matchQ && (repMatches || otherSummaryItems.some((it) => it.match)) && (!repMatches || otherSummaryItems.some((it) => !it.match))
-  const toneOf = (match: boolean) => (!emphasize ? '' : match ? 'font-semibold' : 'text-muted-foreground')
+  const summaryItems = useMemo(() => {
+    const whereOf = (qs: Question[]) => {
+      const buckets = new Map<string, Question[]>()
+      for (const q of qs) {
+        const label = labelOf ? labelOf(q) : `${q.year}년`
+        buckets.set(label, [...(buckets.get(label) ?? []), q])
+      }
+      return stripBucketLabels(Array.from(buckets, ([label, questions]) => ({ label, questions })))
+        .map((b) => `${b.label} ${b.questions.map((q) => `${q.no}번`).join('·')}`)
+        .join(' / ')
+    }
+    const all = group.summary ? [{ id: 'sum', text: group.summary, questions: group.summaryQuestions }] : []
+    for (const it of group.otherSummaryList) all.push({ id: 'os', text: it.text, questions: it.questions })
+    return all.map((it) => ({ id: it.id, text: it.text, where: expanded ? whereOf(it.questions) : '', match: matchQ ? it.questions.some(matchQ) : true }))
+  }, [group.summary, group.summaryQuestions, group.otherSummaryList, labelOf, matchQ, expanded])
+  const emphasize = !!matchQ && summaryItems.some((it) => it.match) && summaryItems.some((it) => !it.match)
+  const toneOf = (match: boolean) => (!emphasize ? 'text-foreground' : match ? 'text-foreground font-semibold' : 'text-muted-foreground')
   // 내 메모. 접힌 카드에서는 한 줄만 보이고, 펼친 카드의 🖊️ 로 쓰고 고친다
   const { memos, setMemo } = useContext(CaseMemoContext)
   const memo = memoText(memos, group.key)
@@ -760,9 +760,26 @@ function CaseCard({
           ✓
         </button>
         {group.summary ? (
-          <p className={`flex-1 text-sm leading-relaxed ${emphasize && !repMatches ? 'text-muted-foreground' : 'text-foreground'} ${toneOf(repMatches) === 'font-semibold' ? 'font-semibold' : ''}`}>
-            <SummaryText groupKey={group.key} text={group.summary} />
-          </p>
+          // 요약이 하나면 그대로, 둘 이상이면 같은 크기의 불릿으로 쭉 나열한다 (같은 판례도 문제마다 다른 쟁점으로 요약돼 있다)
+          summaryItems.length === 1 ? (
+            <p className={`flex-1 text-sm leading-relaxed ${toneOf(summaryItems[0].match)}`}>
+              <SummaryText groupKey={group.key} text={group.summary} />
+            </p>
+          ) : (
+            <ul className="flex-1 min-w-0 space-y-1.5">
+              {summaryItems.map((it) => (
+                <li key={`${it.id}:${it.text}`} className="flex gap-1.5 text-sm leading-relaxed">
+                  <span aria-hidden className="shrink-0 text-muted-foreground">•</span>
+                  <div className="min-w-0 flex-1">
+                    <p className={toneOf(it.match)}>
+                      <SummaryText groupKey={group.key} text={it.text} id={it.id} />
+                    </p>
+                    {it.where && <p className="text-[11px] font-normal text-muted-foreground">{it.where}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
         ) : (
           // 사례형에만 나온 판례는 요지가 없다. 오류가 아니므로 보조 문구로만
           <p className="flex-1 text-sm text-muted-foreground leading-relaxed">요지 없음</p>
@@ -795,24 +812,6 @@ function CaseCard({
           {expanded ? '▾' : '▸'}
         </button>
       </div>
-
-      {/* 같은 판례라도 문제마다 다른 쟁점으로 요약해 두므로, 대표 요지에 없는 키워드(사건명·쟁점)는 이 요약들에 있다.
-          접힌 카드에서도 대표 요지 아래에 한 줄씩 불릿으로 나열한다 */}
-      {otherSummaryItems.length > 0 && (
-        <ul className="space-y-1 pl-1">
-          {otherSummaryItems.map((it) => (
-            <li key={it.text} className="flex gap-1.5 text-xs leading-relaxed">
-              <span aria-hidden className="shrink-0 text-muted-foreground">•</span>
-              <div className="min-w-0 flex-1">
-                <p className={`${emphasize && !it.match ? '' : 'text-foreground'} ${toneOf(it.match)}`}>
-                  <SummaryText groupKey={group.key} text={it.text} id="os" />
-                </p>
-                <p className="text-[11px] text-muted-foreground">{it.where}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
 
       {/* 내 메모: 요지와 판례번호 줄 사이. 접힌 카드에서는 한 줄만, 편집 중에는 입력칸 */}
       {memoOpen ? (
@@ -847,7 +846,7 @@ function CaseCard({
         {group.court ? `${group.court} ` : ''}
         {group.decidedDate ? `${group.decidedDate} 선고 ` : ''}
         <span className="text-foreground">{group.caseNumber}</span>
-        {group.otherSummaries > 0 && ` · 다른 요약 ${group.otherSummaries}가지`}
+        {group.otherSummaries > 0 && ` · 요약 ${group.otherSummaries + 1}가지`}
       </p>
       {markSummary && (
         <div className="flex flex-wrap gap-1.5 text-[11px]">
