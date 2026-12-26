@@ -89,6 +89,9 @@ export interface CaseGroup {
   court?: string
   summary: string // 대표 요지. 문제마다 조금씩 다르게 요약될 수 있어 가장 긴 것을 쓴다
   otherSummaries: number // 대표와 다른 요지가 몇 개 더 있는지
+  // 대표를 뺀 다른 요약 전부. 문제마다 같은 판례의 다른 쟁점을 요약해 두므로, 대표 한 줄에 없는 키워드는 여기에 있다.
+  // 같은 문구는 하나로 모으고 인용한 문제를 붙인다. 많은 문제가 쓴 요약, 긴 요약 순
+  otherSummaryList: { text: string; questions: Question[] }[]
   year: number | null
   questions: Question[] // 이 판례를 인용한 문제들
   count: number
@@ -154,6 +157,21 @@ export interface CaseDigest {
   groups: CaseGroup[]
   totalGroups: number
   questionsWithCases: number // 판례가 하나라도 달린 문제 수
+}
+
+/** 대표를 뺀 다른 요약들을 문구별로 모아 인용한 문제를 붙인다 */
+export function otherSummariesOf(refs: { summary: string }[], questions: Question[], representative: string): { text: string; questions: Question[] }[] {
+  const byText = new Map<string, Question[]>()
+  refs.forEach((r, i) => {
+    const t = (r.summary ?? '').trim()
+    if (!t || t === representative) return
+    const list = byText.get(t) ?? []
+    if (questions[i] && !list.includes(questions[i])) list.push(questions[i])
+    byText.set(t, list)
+  })
+  return Array.from(byText.entries())
+    .map(([text, qs]) => ({ text, questions: qs }))
+    .sort((a, b) => b.questions.length - a.questions.length || b.text.length - a.text.length)
 }
 
 function pick(list: string[]): { summary: string; otherSummaries: number } {
@@ -251,6 +269,7 @@ export function buildUnifiedCaseDigest(questions: Question[], caseIndex?: CaseIn
       court: g.refs.find((r) => r.court?.trim())?.court,
       summary,
       otherSummaries,
+      otherSummaryList: otherSummariesOf(g.refs, g.questions, summary),
       year: decidedYear(decidedDate),
       questions: g.questions,
       count: g.questions.length,

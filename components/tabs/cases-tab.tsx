@@ -654,6 +654,19 @@ function CaseCard({
   const hasCaseStudy = caseStudySources.length > 0
   const hasRecord = recordSources.length > 0
   const hasObjective = showObjective && group.questions.length > 0
+  // 대표 요지 말고 다른 요약들. 펼친 카드에서만 만든다(문제집 전체를 훑어 출처 라벨을 붙이므로)
+  const otherSummaryItems = useMemo(
+    () =>
+      expanded
+        ? group.otherSummaryList.map((it) => ({
+            text: it.text,
+            where: stripBucketLabels(groupBySource(it.questions, allQuestions))
+              .map((b) => `${b.label} ${b.questions.map((q) => `${q.no}번`).join('·')}`)
+              .join(' / '),
+          }))
+        : [],
+    [expanded, group.otherSummaryList, allQuestions]
+  )
   // 내 메모. 접힌 카드에서는 한 줄만 보이고, 펼친 카드의 🖊️ 로 쓰고 고친다
   const { memos, setMemo } = useContext(CaseMemoContext)
   const memo = memoText(memos, group.key)
@@ -822,6 +835,27 @@ function CaseCard({
 
       {expanded && (
       <>
+
+      {/* 같은 판례라도 문제마다 다른 쟁점으로 요약해 두므로, 대표 요지에 없는 키워드(사건명·쟁점)는 이 요약들에 있다.
+          대표 요지는 위에 있고, 나머지를 한 줄씩 불릿으로 나열한다 */}
+      {otherSummaryItems.length > 0 && (
+        <div className="rounded-lg border border-border bg-muted/30 p-2 space-y-1">
+          <p className="text-[11px] font-semibold text-muted-foreground">다른 요약 {otherSummaryItems.length}가지</p>
+          <ul className="space-y-1.5">
+            {otherSummaryItems.map((it) => (
+              <li key={it.text} className="flex gap-1.5 text-xs leading-relaxed">
+                <span aria-hidden className="shrink-0 text-muted-foreground">•</span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-foreground">
+                    <PenText id="os" text={it.text} />
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">{it.where}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* 해설에 실제로 적힌 문장 — 요지는 요약이라 표현이 다듬어져 있다.
           길이는 previewMention 이 결론 문장을 남기며 줄여 둔다. CSS 로 한 번 더 접으면

@@ -258,3 +258,18 @@ if (!objDir || !caseDir) {
   assert.equal(uni.totalGroups, base.totalGroups + onlyCs)
   assert.equal(legacy({ ...uni, groups: uni.groups.slice(0, base.totalGroups), totalGroups: base.totalGroups }), legacy(base), '통합 후에도 선택형 그룹 기존 필드 동일')
 }
+
+// ── 다른 요약 목록: 대표를 뺀 요약을 문구별로 모아 인용한 문제를 붙인다 ──
+{
+  const mk = (id: string, no: number, summary: string) =>
+    ({ id, no, subject: '행정법', examType: '변호사시험', year: 2023, cases: [{ caseNumber: '2017두38874', summary }] }) as unknown as Question
+  const qs = [mk('a', 1, '입국금지결정은 처분이 아니다. 길게 쓴 대표 요약이다'), mk('b', 2, '사증발급 거부처분은 사전통지 대상이 아니다'), mk('c', 3, '사증발급 거부처분은 사전통지 대상이 아니다'), mk('d', 4, '재량권 불행사는 위법하다')]
+  const g = buildUnifiedCaseDigest(qs).groups[0]
+  assert.equal(g.summary, '입국금지결정은 처분이 아니다. 길게 쓴 대표 요약이다')
+  assert.equal(g.otherSummaries, 2)
+  assert.deepEqual(g.otherSummaryList.map((o) => [o.text, o.questions.map((q) => q.id)]), [
+    ['사증발급 거부처분은 사전통지 대상이 아니다', ['b', 'c']],
+    ['재량권 불행사는 위법하다', ['d']],
+  ])
+  console.log('ok   otherSummaryList')
+}
