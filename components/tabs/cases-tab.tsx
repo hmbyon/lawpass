@@ -14,7 +14,7 @@ import { readFavoriteCases, writeFavoriteCases } from '@/lib/caseFavorites'
 import { readSeenCases, writeSeenCases } from '@/lib/caseSeen'
 import { FilterChips } from '@/components/filter-chips'
 import {
-  groupBySource, examMonthOf, examMonthValue, EXAM_MONTH_OPTIONS, type ExamMonthLabel,
+  groupBySource, makeSourceLabeler, examMonthOf, examMonthValue, EXAM_MONTH_OPTIONS, type ExamMonthLabel,
 } from '@/lib/questionSource'
 import {
   buildUnifiedCaseDigest, filterCases, sortCases, periodLabel, PERIOD_OPTIONS, examYearLabel,
@@ -48,6 +48,8 @@ import { useSavedHighlights, readSavedHighlights } from '@/lib/useSavedHighlight
 const NoteMarksContext = createContext<Map<string, NoteMark>>(new Map())
 // 오답노트(문제 id → 노트). 문제 화면에 내 답·헷갈림을 그리려고 쓴다
 // 판례 카드별 내 메모(키워드 한 줄 등). 요지와 판례번호 줄 사이에 보이고, 펼친 카드의 🖊️ 로 쓴다
+// 출처 라벨(2023 변시 등)을 붙이는 판단자. 문제집 전체를 한 번만 훑어 만들고 모든 카드가 나눠 쓴다
+const SourceLabelerContext = createContext<((q: Question) => string) | null>(null)
 const CaseMemoContext = createContext<{ memos: CaseMemoMap; setMemo: (key: string, text: string) => void }>({ memos: {}, setMemo: () => {} })
 // 내가 한 번이라도 채점해 본 문제 id (문제번호 버튼을 강조한다)
 const SolvedIdsContext = createContext<Set<string>>(new Set())
@@ -290,20 +292,20 @@ function PenText({ id, text, caseNumber }: { id: string; text: string; caseNumbe
 
 // 접힌 카드의 요지. 펼쳤을 때 펜으로 친 표시(PenText 의 'sum' 필드)를 읽기 전용으로 같이 그린다.
 // 편집기는 펼친 카드에만 있으므로 이 기기에 저장된 표시만 읽는다(서버 조회 없음)
-function CollapsedSummary({ groupKey, text }: { groupKey: string; text: string }) {
+function CollapsedSummary({ groupKey, text, id = 'sum' }: { groupKey: string; text: string; id?: string }) {
   const safe = groupKey.replace(/[\/\s]+/g, '_')
   const [marks, setMarks] = useState<Highlight[]>([])
   useEffect(() => {
     setMarks(readSavedHighlights('lawpass_casetabhl', safe))
   }, [safe, text])
-  const field = `sum@${textHash(text)}`
+  const field = `${id}@${textHash(text)}`
   return <>{marks.some((h) => h.field === field) ? renderHighlighted(text, field, marks) : text}</>
 }
 
 // 카드 요지. 펜 편집기 안이면 그대로 쓸 수 있는 펜 글, 아직 편집기가 없으면 저장된 표시만 읽기 전용으로 그린다
-function SummaryText({ groupKey, text }: { groupKey: string; text: string }) {
+function SummaryText({ groupKey, text, id = 'sum' }: { groupKey: string; text: string; id?: string }) {
   const api = useContext(PenContext)
-  return api ? <PenText id="sum" text={text} /> : <CollapsedSummary groupKey={groupKey} text={text} />
+  return api ? <PenText id={id} text={text} /> : <CollapsedSummary groupKey={groupKey} text={text} id={id} />
 }
 
 // 편집기로 감쌀 카드. 펼친 카드만 감싼다(접힌 카드는 읽기 전용 요약만 보인다)
@@ -654,18 +656,22 @@ function CaseCard({
   const hasCaseStudy = caseStudySources.length > 0
   const hasRecord = recordSources.length > 0
   const hasObjective = showObjective && group.questions.length > 0
-  // 대표 요지 말고 다른 요약들. 펼친 카드에서만 만든다(문제집 전체를 훑어 출처 라벨을 붙이므로)
+  // 대표 요지 말고 다른 요약들(접힌 카드에서도 보인다). 출처 라벨은 목록 전체가 한 번 만든 판단자로 붙인다
+  const labelOf = useContext(SourceLabelerContext)
   const otherSummaryItems = useMemo(
     () =>
-      expanded
-        ? group.otherSummaryList.map((it) => ({
-            text: it.text,
-            where: stripBucketLabels(groupBySource(it.questions, allQuestions))
-              .map((b) => `${b.label} ${b.questions.map((q) => `${q.no}번`).join('·')}`)
-              .join(' / '),
-          }))
-        : [],
-    [expanded, group.otherSummaryList, allQuestions]
+      group.otherSummaryList.map((it) => {
+        const buckets = new Map<string, Question[]>()
+        for (const q of it.questions) {
+          const label = labelOf ? labelOf(q) : `${q.year}년`
+          buckets.set(label, [...(buckets.get(label) ?? []), q])
+        }
+        const where = stripBucketLabels(Array.from(buckets, ([label, questions]) => ({ label, questions })))
+          .map((b) => `${b.label} ${b.questions.map((q) => `${q.no}번`).join('·')}`)
+          .join(' / ')
+        return { text: it.text, where }
+      }),
+    [group.otherSummaryList, labelOf]
   )
   // 내 메모. 접힌 카드에서는 한 줄만 보이고, 펼친 카드의 🖊️ 로 쓰고 고친다
   const { memos, setMemo } = useContext(CaseMemoContext)
@@ -783,6 +789,24 @@ function CaseCard({
         </button>
       </div>
 
+      {/* 같은 판례라도 문제마다 다른 쟁점으로 요약해 두므로, 대표 요지에 없는 키워드(사건명·쟁점)는 이 요약들에 있다.
+          접힌 카드에서도 대표 요지 아래에 한 줄씩 불릿으로 나열한다 */}
+      {otherSummaryItems.length > 0 && (
+        <ul className="space-y-1 pl-1">
+          {otherSummaryItems.map((it) => (
+            <li key={it.text} className="flex gap-1.5 text-xs leading-relaxed">
+              <span aria-hidden className="shrink-0 text-muted-foreground">•</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-foreground">
+                  <SummaryText groupKey={group.key} text={it.text} id="os" />
+                </p>
+                <p className="text-[11px] text-muted-foreground">{it.where}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {/* 내 메모: 요지와 판례번호 줄 사이. 접힌 카드에서는 한 줄만, 편집 중에는 입력칸 */}
       {memoOpen ? (
         <div onClick={(e) => e.stopPropagation()} className="space-y-1.5">
@@ -835,27 +859,6 @@ function CaseCard({
 
       {expanded && (
       <>
-
-      {/* 같은 판례라도 문제마다 다른 쟁점으로 요약해 두므로, 대표 요지에 없는 키워드(사건명·쟁점)는 이 요약들에 있다.
-          대표 요지는 위에 있고, 나머지를 한 줄씩 불릿으로 나열한다 */}
-      {otherSummaryItems.length > 0 && (
-        <div className="rounded-lg border border-border bg-muted/30 p-2 space-y-1">
-          <p className="text-[11px] font-semibold text-muted-foreground">다른 요약 {otherSummaryItems.length}가지</p>
-          <ul className="space-y-1.5">
-            {otherSummaryItems.map((it) => (
-              <li key={it.text} className="flex gap-1.5 text-xs leading-relaxed">
-                <span aria-hidden className="shrink-0 text-muted-foreground">•</span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-foreground">
-                    <PenText id="os" text={it.text} />
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">{it.where}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
 
       {/* 해설에 실제로 적힌 문장 — 요지는 요약이라 표현이 다듬어져 있다.
           길이는 previewMention 이 결론 문장을 남기며 줄여 둔다. CSS 로 한 번 더 접으면
@@ -999,6 +1002,7 @@ export function CasesTab({
   }, [baseDigest, recordCards, questions, caseIndex])
   const noteMarks = useMemo(() => buildNoteMarks(wrongNotes), [wrongNotes])
   const caseMemos = useCaseMemos()
+  const sourceLabeler = useMemo(() => makeSourceLabeler(questions), [questions])
   // 풀어본 문제(채점 기록 + 오답노트 횟수). 대시보드의 '푼 문제'와 같은 기준이다. 동기화로 받은 기록도 반영되게 바뀔 때마다 다시 읽는다
   const [solvedCounts, setSolvedCounts] = useState<Record<string, number>>(() => getSolvedCounts())
   useEffect(() => {
@@ -1315,6 +1319,7 @@ export function CasesTab({
   return (
     <NoteMarksContext.Provider value={noteMarks}>
     <SolvedIdsContext.Provider value={solvedIds}>
+    <SourceLabelerContext.Provider value={sourceLabeler}>
     <CaseMemoContext.Provider value={caseMemos}>
     <WrongNotesContext.Provider value={notesById}>
     <CaseJumpContext.Provider value={jumpApi}>
@@ -1761,6 +1766,7 @@ export function CasesTab({
     </CaseJumpContext.Provider>
     </WrongNotesContext.Provider>
     </CaseMemoContext.Provider>
+    </SourceLabelerContext.Provider>
     </SolvedIdsContext.Provider>
     </NoteMarksContext.Provider>
   )
