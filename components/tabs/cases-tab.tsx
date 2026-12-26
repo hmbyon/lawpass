@@ -1057,14 +1057,6 @@ export function CasesTab({
   }
   // 통합 화면이 아니면 늘 선택형 기준 — counts.objective 는 count 와 같아 숫자·정렬이 예전 그대로다
   const effectiveOrigin: CaseOrigin = unified ? origin : 'objective'
-  // 칩을 골랐으면 그 조건에 드는 문제의 요약을 카드에서 강조한다(사례형·기록형 출처만 볼 때는 요약이 선택형 것이라 강조하지 않는다)
-  const filterMatcher = useMemo(
-    () =>
-      (subjects.length > 0 || units.length > 0 || examTypes.length > 0 || examMonths.length > 0 || examYears.length > 0) && (effectiveOrigin === 'all' || effectiveOrigin === 'objective')
-        ? questionMatcher({ subjects, units, examTypes, examMonths, examYears })
-        : null,
-    [subjects, units, examTypes, examMonths, examYears, effectiveOrigin]
-  )
   const [openId, setOpenId] = useState<string | null>(null)
   // 펼친 판례 카드(정규화한 판례번호). 이 화면에만 있는 메모리 상태라 필터·칩·검색·정렬을 바꿔도,
   // 사례형 카드에 갔다 돌아와도 그대로다(판례 화면은 숨길 뿐 언마운트하지 않는다). 저장하지 않는다
@@ -1082,6 +1074,14 @@ export function CasesTab({
   const [examTypes, setExamTypes] = useState<ExamType[]>([])
   const [examMonths, setExamMonths] = useState<ExamMonthLabel[]>([])
   const [examYears, setExamYears] = useState<string[]>([])
+  // 칩을 골랐으면 그 조건에 드는 문제의 요약을 카드에서 강조한다(사례형·기록형 출처만 볼 때는 요약이 선택형 것이라 강조하지 않는다)
+  const filterMatcher = useMemo(
+    () =>
+      (subjects.length > 0 || units.length > 0 || examTypes.length > 0 || examMonths.length > 0 || examYears.length > 0) && (effectiveOrigin === 'all' || effectiveOrigin === 'objective')
+        ? questionMatcher({ subjects, units, examTypes, examMonths, examYears })
+        : null,
+    [subjects, units, examTypes, examMonths, examYears, effectiveOrigin]
+  )
   const [sort, setSort] = useState<CaseSort>('count')
   const [query, setQuery] = useState('')
   // 즐겨찾기. 저장소는 브라우저라 마운트 뒤에 읽는다(서버 렌더와 첫 화면을 맞추려는 것)
