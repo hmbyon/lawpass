@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Question, WrongNote } from '@/lib/types'
-import { buildNoteMarks, summarizeMarks, type NoteMark } from '@/lib/caseMarks'
+import { getSolvedCounts, SOLVED_CHANGED_EVENT } from '@/lib/store'
+import { solvedCountOf } from '@/lib/solvedMerge'
+import { buildNoteMarks, markForCase, summarizeMarksForCase, type NoteMark } from '@/lib/caseMarks'
 import type { ExamType, Subject } from '@/lib/types'
 import { SUBJECT_UNITS } from '@/lib/units'
 import { getAppMode } from '@/lib/appMode'
@@ -43,6 +45,8 @@ import { useSavedHighlights, readSavedHighlights } from '@/lib/useSavedHighlight
 // 내가 객관식에서 남긴 틀림·헷갈림·찍음(문제 id → 표시). 카드·문항 버튼이 읽기만 한다
 const NoteMarksContext = createContext<Map<string, NoteMark>>(new Map())
 // 오답노트(문제 id → 노트). 문제 화면에 내 답·헷갈림을 그리려고 쓴다
+// 내가 한 번이라도 채점해 본 문제 id (문제번호 버튼을 강조한다)
+const SolvedIdsContext = createContext<Set<string>>(new Set())
 const WrongNotesContext = createContext<Map<string, WrongNote>>(new Map())
 // 다른 판례 카드로 넘어가기. has 는 그 판례가 이 화면의 판례 목록에 있는지, go 는 그 카드를 펼쳐 보여준다
 const CaseJumpContext = createContext<{ has: (caseNumber: string) => boolean; go: (caseNumber: string) => void } | null>(null)
@@ -71,7 +75,9 @@ function QuestionLine({
   // 판례 조각을 먼저 보여주고 해설 전체는 눌러야 나온다. 이 화면에 온 이유가 그 판례이지
   // 문제 전체가 아니기 때문이다
   const [showAll, setShowAll] = useState(false)
-  const mark = useContext(NoteMarksContext).get(q.id)
+  // 헷갈림·찍음은 그 판례를 인용한 선지에 건 것만 보인다(markForCase). 틀림·푼 문제 표시는 문제 단위
+  const mark = markForCase(q, caseNumber, useContext(NoteMarksContext).get(q.id))
+  const solved = useContext(SolvedIdsContext).has(q.id)
   const mentions = useMemo(() => findCaseMentions(q, caseNumber), [q, caseNumber])
   const whole = useMemo(() => allExplanationText(q), [q])
   const jump = useContext(CaseJumpContext)
@@ -101,10 +107,13 @@ function QuestionLine({
       {/* 문제번호를 눌러 그 자리에서 펼친다 (검토 화면과 같은 방식) */}
       <button
         onClick={onToggle}
+        title={solved ? '내가 푼 문제' : undefined}
         className={`px-2 py-0.5 rounded text-xs border transition-colors ${
           open
             ? 'bg-primary text-primary-foreground border-primary'
-            : 'bg-muted text-muted-foreground border-border hover:border-primary/40'
+            : solved
+              ? 'bg-primary/15 text-primary border-primary/60 font-semibold hover:border-primary'
+              : 'bg-muted text-muted-foreground border-border hover:border-primary/40'
         }`}
       >
         {q.no}번
@@ -640,7 +649,7 @@ function CaseCard({
   const hasObjective = showObjective && group.questions.length > 0
   // 이 판례를 인용한 문제 중 내가 틀리거나 헷갈림·찍음으로 표시한 문제 수 (선택형 출처에서만)
   const noteMarks = useContext(NoteMarksContext)
-  const markSummary = useMemo(() => (showObjective ? summarizeMarks(group.questions, noteMarks) : null), [showObjective, group.questions, noteMarks])
+  const markSummary = useMemo(() => (showObjective ? summarizeMarksForCase(group.questions, group.caseNumber, noteMarks) : null), [showObjective, group.questions, noteMarks])
   // 출제 횟수는 소스별로 ("선택형 3 · 사례형 2", 0 은 생략). 통합 화면이 아니면 예전 표기
   const countLabel = unified
     ? [
@@ -885,6 +894,22 @@ export function CasesTab({
     }
   }, [baseDigest, recordCards, questions, caseIndex])
   const noteMarks = useMemo(() => buildNoteMarks(wrongNotes), [wrongNotes])
+  // 풀어본 문제(채점 기록 + 오답노트 횟수). 대시보드의 '푼 문제'와 같은 기준이다. 동기화로 받은 기록도 반영되게 바뀔 때마다 다시 읽는다
+  const [solvedCounts, setSolvedCounts] = useState<Record<string, number>>(() => getSolvedCounts())
+  useEffect(() => {
+    const onChanged = () => setSolvedCounts(getSolvedCounts())
+    onChanged()
+    window.addEventListener(SOLVED_CHANGED_EVENT, onChanged)
+    return () => window.removeEventListener(SOLVED_CHANGED_EVENT, onChanged)
+  }, [])
+  const solvedIds = useMemo(() => {
+    const noteTotals = new Map(wrongNotes.map((n) => [n.questionId, n.totalCount ?? 0]))
+    const ids = new Set<string>()
+    for (const id of new Set([...noteTotals.keys(), ...Object.keys(solvedCounts)])) {
+      if (solvedCountOf(id, solvedCounts, noteTotals.get(id)) > 0) ids.add(id)
+    }
+    return ids
+  }, [wrongNotes, solvedCounts])
   // 한 문제에 노트가 여럿이면 선지 표시(헷갈림·찍음·내 답)가 담긴 노트를 먼저, 그다음 가장 최근 것을 쓴다
   const notesById = useMemo(() => {
     const rank = (n: WrongNote) => (n.confusedWith && n.confusedWith.length > 0 ? 2 : n.status ? 1 : 0)
@@ -1176,6 +1201,7 @@ export function CasesTab({
 
   return (
     <NoteMarksContext.Provider value={noteMarks}>
+    <SolvedIdsContext.Provider value={solvedIds}>
     <WrongNotesContext.Provider value={notesById}>
     <CaseJumpContext.Provider value={jumpApi}>
     <div className="space-y-4 max-w-2xl mx-auto">
@@ -1620,6 +1646,7 @@ export function CasesTab({
     </div>
     </CaseJumpContext.Provider>
     </WrongNotesContext.Provider>
+    </SolvedIdsContext.Provider>
     </NoteMarksContext.Provider>
   )
 }
