@@ -29,7 +29,8 @@ import { buildRecordIndexCards, type Correction, type KnownCases } from '@/lib/r
 import { caseJumpStatus } from '@/lib/caseStudy/group'
 import { answerRows, caseCitations, problemSummary, type AnswerRow } from '@/lib/caseStudy/answerOutline'
 import type { Problem } from '@/lib/caseStudy/types'
-import { renderHighlighted, loadHighlights, saveHighlights, type FormatRange, type Highlight } from '@/lib/highlights'
+import { renderHighlighted, loadHighlights, saveHighlights, type FormatRange, type Highlight, type BoldRange } from '@/lib/highlights'
+import { parseBoldMarks } from '@/components/quiz/explanation-blocks'
 import { resolveSubChoices } from '@/lib/subChoices'
 import { textHash } from '@/lib/caseStudy/answerFormats'
 import { HighlightEditor, type HighlightEditorApi } from '@/components/highlight-editor'
@@ -75,6 +76,7 @@ function QuestionLine({
   const mentions = useMemo(() => findCaseMentions(q, caseNumber), [q, caseNumber])
   const whole = useMemo(() => allExplanationText(q), [q])
   const jump = useContext(CaseJumpContext)
+  const pen = useContext(PenContext)
   // 선지 해설이 인용한 다른 판례 — 그 선지에서 바로 그 판례로 넘어가려는 것
   const otherByChoice = useMemo(() => {
     const mine = normalizeCaseNumber(caseNumber)
@@ -144,6 +146,22 @@ function QuestionLine({
                   {picked && <span className="shrink-0 font-medium">{correct ? '내 답' : '✗ 내 답'}</span>}
                   {correct && <span className="shrink-0">✓ 정답</span>}
                 </div>
+                {/* 선학습에서 선지 아래 요약줄에 표시해 둔 것이 있으면 그 줄을 같이 보인다(표시 없는 요약줄은 숨긴다) */}
+                {(() => {
+                  const raw = q.choiceExplanationSummaries?.[c.label]?.trim()
+                  if (!raw) return null
+                  const sum = parseBoldMarks(raw)
+                  const field = `q:${q.id}:s${c.label}@${textHash(sum.text)}`
+                  if (!pen?.highlights.some((h) => h.field === field)) return null
+                  return (
+                    <div className="mt-0.5 ml-5 flex gap-1.5 items-start rounded bg-muted p-1.5">
+                      <span className="shrink-0 text-[10px] text-primary font-medium mt-0.5">요약</span>
+                      <p className="flex-1 text-[11px] font-semibold text-foreground leading-relaxed whitespace-pre-wrap">
+                        <PenText id={`q:${q.id}:s${c.label}`} text={sum.text} bolds={sum.bolds} />
+                      </p>
+                    </div>
+                  )
+                })()}
                 {others.length > 0 && jump && (
                   <div className="mt-0.5 ml-5 flex flex-wrap items-center gap-1">
                     <span className="text-[11px] text-muted-foreground">이 선지 해설의 다른 판례</span>
@@ -275,15 +293,18 @@ const CASE_NO_CLASS = 'font-semibold text-sky-700 dark:text-sky-300'
  * 글 한 덩어리. 펜 편집기 안이면 필드(id@글자 해시)로 등록해 형광펜·밑줄·원·X 가 얹히고, 밖이면 예전과 똑같이 그린다.
  * caseNumber 를 주면 그 판례번호를 굵게(기본 서식 층) 칠한다
  */
-function PenText({ id, text, caseNumber }: { id: string; text: string; caseNumber?: string }) {
+function PenText({ id, text, caseNumber, bolds }: { id: string; text: string; caseNumber?: string; bolds?: BoldRange[] }) {
   const api = useContext(PenContext)
   if (!api) return caseNumber ? <Highlighted text={text} caseNumber={caseNumber} /> : <>{text}</>
   const field = `${id}@${textHash(text)}`
-  const formats: FormatRange[] | undefined = caseNumber
+  const caseFormats: FormatRange[] = caseNumber
     ? caseNumberSpans(text, caseNumber).map((sp) => ({
         id: `cn:${sp.at}`, start: sp.at, end: sp.at + sp.len, tag: 'b', className: CASE_NO_CLASS,
       }))
-    : undefined
+    : []
+  // 선학습 요약줄처럼 **굵게** 표시가 있는 글은 그 범위를 기본 서식 층에 넣는다
+  const boldFormats: FormatRange[] = (bolds ?? []).map((b) => ({ id: `bd:${b.start}`, start: b.start, end: b.end, tag: 'b', className: 'font-semibold' }))
+  const formats: FormatRange[] | undefined = caseFormats.length + boldFormats.length > 0 ? [...caseFormats, ...boldFormats] : undefined
   return (
     <span ref={api.fieldRef(field)} className="select-text">
       {renderHighlighted(text, field, api.highlights, api.remove, [], formats)}
@@ -303,7 +324,13 @@ function CollapsedSummary({ groupKey, text }: { groupKey: string; text: string }
   return <>{marks.some((h) => h.field === field) ? renderHighlighted(text, field, marks) : text}</>
 }
 
-// 펼친 카드만 편집기로 감싼다. 접힌 카드는 그대로 둔다
+// 카드 요지. 펜 편집기 안이면 그대로 쓸 수 있는 펜 글, 아직 편집기가 없으면 저장된 표시만 읽기 전용으로 그린다
+function SummaryText({ groupKey, text }: { groupKey: string; text: string }) {
+  const api = useContext(PenContext)
+  return api ? <PenText id="sum" text={text} /> : <CollapsedSummary groupKey={groupKey} text={text} />
+}
+
+// 편집기로 감쌀 카드. 펼친 카드는 늘, 접힌 카드도 화면 가까이 오면(CaseCard 의 armed) 감싸서 펼치지 않고도 바로 펜을 쓴다
 function PenScope({ on, groupKey, questions, children }: { on: boolean; groupKey: string; questions: Question[]; children: ReactNode }) {
   return on ? <PenEditor groupKey={groupKey} questions={questions}>{children}</PenEditor> : <>{children}</>
 }
@@ -323,7 +350,12 @@ function questionFieldMap(questions: Question[]): { toPen: Map<string, string>; 
     const sc = resolveSubChoices(q)
     if (!sc) add(q.id, 'passage', `q:${q.id}:ps@${textHash(q.passage)}`)
     else if (sc.stem === q.passage) add(q.id, 'passage_stem', `q:${q.id}:ps@${textHash(q.passage)}`)
-    for (const c of q.choices) add(q.id, `choice_${c.label}`, `q:${q.id}:c${c.label}@${textHash(c.text)}`)
+    for (const c of q.choices) {
+      add(q.id, `choice_${c.label}`, `q:${q.id}:c${c.label}@${textHash(c.text)}`)
+      // 선학습에서 선지 아래 요약줄에 친 표시 — 풀기 화면과 같은 저장소의 choicesum_{선지} 필드. 오프셋은 **굵게** 기호를 뺀 글 기준이다
+      const sum = q.choiceExplanationSummaries?.[c.label]?.trim()
+      if (sum) add(q.id, `choicesum_${c.label}`, `q:${q.id}:s${c.label}@${textHash(parseBoldMarks(sum).text)}`)
+    }
   }
   return { toPen, fromPen }
 }
@@ -354,7 +386,7 @@ function PenEditor({ groupKey, questions, children }: { groupKey: string; questi
       else rest.push(h)
     }
     for (const q of questions) {
-      const fields = new Set(q.choices.map((c) => `choice_${c.label}`).concat(['passage', 'passage_stem']))
+      const fields = new Set(q.choices.flatMap((c) => [`choice_${c.label}`, `choicesum_${c.label}`]).concat(['passage', 'passage_stem']))
       const existing = loadHighlights(q.id)
       const keep = existing.filter((h) => !(fields.has(h.field) && map.toPen.has(`${q.id}\u0000${h.field}`)))
       const next = [...keep, ...(routed.get(q.id) ?? [])]
@@ -696,6 +728,21 @@ function CaseCard({
   const hasCaseStudy = caseStudySources.length > 0
   const hasRecord = recordSources.length > 0
   const hasObjective = showObjective && group.questions.length > 0
+  // 접힌 카드도 화면 가까이 오면 펜 편집기를 붙인다(한 번 붙으면 유지). 멀리 있는 수백 장에 서버 조회·캔버스를 한꺼번에 걸지 않으려고
+  // 화면 가까이 올 때까지 기다린다. 펼친 카드는 늘 붙어 있다
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (armed) return
+    if (expanded) { setArmed(true); return }
+    const el = rootRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') { setArmed(true); return }
+    const io = new IntersectionObserver((list) => {
+      if (list.some((e) => e.isIntersecting)) { setArmed(true); io.disconnect() }
+    }, { rootMargin: '400px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [armed, expanded])
   // 이 판례를 인용한 문제 중 내가 틀리거나 헷갈림·찍음으로 표시한 문제 수 (선택형 출처에서만)
   const noteMarks = useContext(NoteMarksContext)
   const markSummary = useMemo(() => (showObjective ? summarizeMarks(group.questions, noteMarks) : null), [showObjective, group.questions, noteMarks])
@@ -708,8 +755,8 @@ function CaseCard({
       ].filter(Boolean).join(' · ')
     : `${group.count}회 출제`
   return (
-    <div data-case-key={group.key} className="bg-card border border-border rounded-xl p-3.5 space-y-2">
-      <PenScope on={expanded} groupKey={group.key} questions={group.questions}>
+    <div ref={rootRef} data-case-key={group.key} className="bg-card border border-border rounded-xl p-3.5 space-y-2">
+      <PenScope on={expanded || armed} groupKey={group.key} questions={group.questions}>
       {/* 헤더(요지·횟수·판례번호 줄)를 누르면 펼치고 접는다. 키보드는 오른쪽 ▸/▾ 버튼이 맡는다(aria-expanded).
           별은 헤더 클릭으로 번지지 않게 막는다 */}
       <div
@@ -757,7 +804,7 @@ function CaseCard({
         </button>
         {group.summary ? (
           <p className="flex-1 text-sm text-foreground leading-relaxed">
-            {expanded ? <PenText id="sum" text={group.summary} /> : <CollapsedSummary groupKey={group.key} text={group.summary} />}
+            <SummaryText groupKey={group.key} text={group.summary} />
           </p>
         ) : (
           // 사례형에만 나온 판례는 요지가 없다. 오류가 아니므로 보조 문구로만
