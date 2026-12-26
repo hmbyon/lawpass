@@ -678,7 +678,8 @@ function CaseCard({
     for (const it of group.otherSummaryList) all.push({ id: 'os', text: it.text, questions: it.questions })
     return all.map((it) => ({ id: it.id, text: it.text, where: expanded ? whereOf(it.questions) : '', match: matchQ ? it.questions.some(matchQ) : true }))
   }, [group.summary, group.summaryQuestions, group.otherSummaryList, labelOf, matchQ, expanded])
-  const emphasize = !!matchQ && summaryItems.some((it) => it.match) && summaryItems.some((it) => !it.match)
+  // 칩을 골랐으면 조건에 드는 요약은 진하게(전부 해당하면 전부 진하게), 안 드는 요약은 흐리게. 하나도 안 드는 카드는 그대로 둔다
+  const emphasize = !!matchQ && summaryItems.some((it) => it.match)
   const toneOf = (match: boolean) => (!emphasize ? 'text-foreground' : match ? 'text-foreground font-semibold' : 'text-muted-foreground')
   // 내 메모. 접힌 카드에서는 한 줄만 보이고, 펼친 카드의 🖊️ 로 쓰고 고친다
   const { memos, setMemo } = useContext(CaseMemoContext)
