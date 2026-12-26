@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import type { WrongNote } from '@/lib/types'
+import type { Question, WrongNote } from '@/lib/types'
 import { ChoiceMemoButton, ChoiceMemoPanel, useChoiceMemos } from '@/components/choice-memo'
 import { renderHighlighted } from '@/lib/highlights'
 import { HighlightEditor } from '@/components/highlight-editor'
@@ -27,7 +27,15 @@ function legacySubParts(label: string, text: string): ExplanationParts {
  * (예: ㄱㄴㄷㄹ 가 지문에 들어 있는 옛 문제는 선학습이 passage_stem·sub_ㄹ 칸에 칠하는데,
  * 다른 화면이 passage 칸만 보면 거기서 칠한 표시가 하나도 안 보인다)
  */
-export function NoteQuestionView({ note, onChanged }: { note: WrongNote; onChanged?: () => void }) {
+/** 내 답·헷갈림·분석이 없는 '열람 전용' 노트. 표시·선지 메모는 문제 id 로 따로 저장돼 선학습과 공유된다 */
+export function asReadOnlyNote(q: Question): WrongNote {
+  return {
+    id: `browse_${q.id}`, questionId: q.id, question: q, userAnswer: '', status: null, isStudyMode: false, analysis: null,
+    analysisHistory: [], dominantCause: null, createdAt: q.addedAt, wrongCount: 0, totalCount: 0, isBookmarked: false,
+  }
+}
+
+export function NoteQuestionView({ note, onChanged, summaryOnly = false }: { note: WrongNote; onChanged?: () => void; summaryOnly?: boolean }) {
   const q = note.question
   // 선학습과 같은 판정: subItems 가 있으면 그것, 없으면 지문에서 ㄱㄴㄷ/가나다 줄을 파싱한다
   const subChoices = resolveSubChoices(q)
@@ -153,6 +161,7 @@ export function NoteQuestionView({ note, onChanged }: { note: WrongNote; onChang
                             onRemove={removeHighlight}
                             fieldRef={fieldRef}
                             className="ml-3 mt-1"
+                            summaryOnly={summaryOnly}
                           />
                         )}
                       </div>
@@ -222,6 +231,7 @@ export function NoteQuestionView({ note, onChanged }: { note: WrongNote; onChang
                       highlights={highlights}
                       onRemove={removeHighlight}
                       fieldRef={fieldRef}
+                      summaryOnly={summaryOnly}
                     />
                   )}
                 </div>
@@ -232,7 +242,7 @@ export function NoteQuestionView({ note, onChanged }: { note: WrongNote; onChang
       </HighlightEditor>
 
       {/* 해설. 선지별·보기별 해설이 하나라도 있으면 위에서 각 자리에 보여 줬으므로 합쳐 둔 해설은 겹쳐서 숨긴다 */}
-      {q.explanation && !hasPerItemExplanation && (
+      {!summaryOnly && q.explanation && !hasPerItemExplanation && (
         <div className="bg-muted/40 border border-border/60 rounded-lg p-3">
           <p className="text-xs text-muted-foreground mb-1 font-medium">해설</p>
           <p className="text-foreground text-xs leading-relaxed whitespace-pre-wrap break-words">{q.explanation}</p>

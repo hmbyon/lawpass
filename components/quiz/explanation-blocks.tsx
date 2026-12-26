@@ -79,11 +79,15 @@ interface BoxProps {
   onRemove?: (id: string) => void
   fieldRef: (field: string) => (el: HTMLElement | null) => void
   className?: string
+  /** true 면 요약줄만 보인다(상세 해설 블록은 숨긴다). 요약줄이 없으면 아무것도 그리지 않는다 */
+  summaryOnly?: boolean
 }
 
-export function ExplanationBox({ parts, highlights, onRemove, fieldRef, className = 'ml-3 mt-1' }: BoxProps) {
+export function ExplanationBox({ parts, highlights, onRemove, fieldRef, className = 'ml-3 mt-1', summaryOnly = false }: BoxProps) {
   if (!hasExplanationParts(parts)) return null
-  const { summary, blocks, summaryKey, blockKey } = parts
+  if (summaryOnly && !parts.summary) return null
+  const { summary, summaryKey, blockKey } = parts
+  const blocks = summaryOnly ? [] : parts.blocks
   return (
     <div className={`${className} bg-muted rounded-lg p-2.5 space-y-2`}>
       {summary && (
