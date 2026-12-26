@@ -83,6 +83,8 @@ export function AppShell({ user }: Props) {
   const viewScroll = useRef<Record<View, number>>({ study: 0, cases: 0 })
   // 판례 화면의 '카드 보기' → 사례형 답안·목차에서 그 카드·문항을 연다 (열고 나면 비운다)
   const [caseOpenRequest, setCaseOpenRequest] = useState<CaseOpenRequest | null>(null)
+  // 판례 화면의 기록형 출처 칩 — 기록형 화면의 답안·목차에서 그 카드를 연다
+  const [recordOpenRequest, setRecordOpenRequest] = useState<{ cardId: string; nonce: number } | null>(null)
   // 모바일 유형 알약 메뉴 (선택형 · 사례형 · 판례)
   const [kindMenu, setKindMenu] = useState(false)
   const kindMenuRef = useRef<HTMLDivElement>(null)
@@ -359,6 +361,14 @@ export function AppShell({ user }: Props) {
     setStudyKind('caseStudy')
     setStudyKindState('caseStudy')
     setCaseOpenRequest({ cardId, problemId, nonce: Date.now() })
+    setView('study')
+  }
+
+  function openRecordCard(cardId: string) {
+    viewScroll.current.cases = window.scrollY
+    setStudyKind('record')
+    setStudyKindState('record')
+    setRecordOpenRequest({ cardId, nonce: Date.now() })
     setView('study')
   }
 
@@ -669,6 +679,7 @@ export function AppShell({ user }: Props) {
             caseIndex={caseIndex?.mode === mode ? caseIndex.index : undefined}
             caseIndexError={caseIndex?.mode === mode && caseIndex.error}
             onOpenCaseCard={openCaseCard}
+            onOpenRecordCard={openRecordCard}
             wrongNotes={wrongNotes}
           />
         </main>
@@ -734,7 +745,7 @@ export function AppShell({ user }: Props) {
         {tab === 'memo' && <MemoTab key={syncedAt} notes={wrongNotes} onNotesChanged={refreshAndSync} />}
       </main>
       </>) : kind === 'record' ? (
-        <RecordShell isAdmin={isAdmin} />
+        <RecordShell isAdmin={isAdmin} openRequest={recordOpenRequest} onOpenRequestDone={() => setRecordOpenRequest(null)} />
       ) : (
         <CaseStudyShell
           isAdmin={isAdmin}

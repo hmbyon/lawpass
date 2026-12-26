@@ -626,6 +626,7 @@ function CaseCard({
   origin,
   unified,
   onOpenCaseCard,
+  onOpenRecordCard,
   expanded,
   onToggleExpand,
 }: {
@@ -644,6 +645,8 @@ function CaseCard({
   // 사례형 출처가 하나라도 있는 통합 화면인가. 아니면 카드가 예전과 한 글자도 다르지 않다
   unified: boolean
   onOpenCaseCard?: (cardId: string, problemId: string) => void
+  // 기록형 출처 칩. 주면 기록형 화면의 그 카드로 간다
+  onOpenRecordCard?: (cardId: string) => void
   // 접힌 카드는 판례번호 줄(메타)까지만 그리고, 그 아래(출처·박스·문항 토글)는 마운트하지 않는다
   expanded: boolean
   onToggleExpand: () => void
@@ -941,9 +944,21 @@ function CaseCard({
               <div key={subject} className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] text-muted-foreground shrink-0">{caseStudySubjectLabel(subject)}</span>
                 {recordSources.filter((s) => s.subject === subject).map((src) => (
-                  <span key={src.problemId} className="px-2 py-0.5 rounded text-xs border bg-muted text-muted-foreground border-border">
-                    {src.problemLabel}
-                  </span>
+                  onOpenRecordCard ? (
+                    <button
+                      key={src.problemId}
+                      type="button"
+                      onClick={() => onOpenRecordCard(src.cardId)}
+                      title="기록형 답안·목차에서 이 카드 열기"
+                      className="px-2 py-0.5 rounded text-xs border bg-muted text-muted-foreground border-border hover:border-primary/40 hover:text-primary transition-colors"
+                    >
+                      {src.problemLabel} →
+                    </button>
+                  ) : (
+                    <span key={src.problemId} className="px-2 py-0.5 rounded text-xs border bg-muted text-muted-foreground border-border">
+                      {src.problemLabel}
+                    </span>
+                  )
                 ))}
               </div>
             ))}
@@ -972,6 +987,7 @@ export function CasesTab({
   caseIndex,
   caseIndexError = false,
   onOpenCaseCard,
+  onOpenRecordCard,
   wrongNotes = [],
 }: {
   questions: Question[]
@@ -982,6 +998,8 @@ export function CasesTab({
   caseIndexError?: boolean
   // 사례형 출처 줄의 '카드 보기'. 주면 그 카드·문항으로 간다(app-shell 이 사례형으로 바꿔 연다)
   onOpenCaseCard?: (cardId: string, problemId: string) => void
+  // 기록형 출처 칩. 주면 기록형 화면의 그 카드(답안·목차)로 간다
+  onOpenRecordCard?: (cardId: string) => void
 }) {
   const baseDigest = useMemo(() => buildUnifiedCaseDigest(questions, caseIndex), [questions, caseIndex])
   // 기록형 출처 — 기록형 카드의 교재 답안·정리 표에서 판례번호를 뽑아 보탠다. 카드를 다 읽은 뒤에 digest 를 다시 만든다
@@ -1755,13 +1773,13 @@ export function CasesTab({
                         openId={openId}
                         onOpen={setOpenId}
                         favorite={favs.has(g.key)}
-                        onToggleFavorite={toggleFavorite} seen={seen.has(g.key)} onToggleSeen={toggleSeen} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)}
+                        onToggleFavorite={toggleFavorite} seen={seen.has(g.key)} onToggleSeen={toggleSeen} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} onOpenRecordCard={onOpenRecordCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)}
                       />
                     ))}
                   </div>
                 ))
               : dated.map((g) => (
-                  <CaseCard key={g.key} group={g} allQuestions={questions} openId={openId} onOpen={setOpenId} favorite={favs.has(g.key)} onToggleFavorite={toggleFavorite} seen={seen.has(g.key)} onToggleSeen={toggleSeen} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)} />
+                  <CaseCard key={g.key} group={g} allQuestions={questions} openId={openId} onOpen={setOpenId} favorite={favs.has(g.key)} onToggleFavorite={toggleFavorite} seen={seen.has(g.key)} onToggleSeen={toggleSeen} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} onOpenRecordCard={onOpenRecordCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)} />
                 ))}
           </div>
 
@@ -1777,7 +1795,7 @@ export function CasesTab({
                 </span>
               </p>
               {undated.map((g) => (
-                <CaseCard key={g.key} group={g} allQuestions={questions} openId={openId} onOpen={setOpenId} favorite={favs.has(g.key)} onToggleFavorite={toggleFavorite} seen={seen.has(g.key)} onToggleSeen={toggleSeen} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)} />
+                <CaseCard key={g.key} group={g} allQuestions={questions} openId={openId} onOpen={setOpenId} favorite={favs.has(g.key)} onToggleFavorite={toggleFavorite} seen={seen.has(g.key)} onToggleSeen={toggleSeen} origin={effectiveOrigin} unified={unified} onOpenCaseCard={onOpenCaseCard} onOpenRecordCard={onOpenRecordCard} expanded={expanded.has(g.key)} onToggleExpand={() => toggleCard(g.key)} />
               ))}
             </div>
           )}

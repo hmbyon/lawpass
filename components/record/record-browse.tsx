@@ -62,7 +62,18 @@ function CardRow({ c, lead, onOpen }: { c: RecordCard; lead: string; onOpen: () 
  * 기록형 답안·목차 — 사례형 '답안·목차'처럼 카드를 과목·회차로 찾아 정답(교재 답안/정리 표)만 바로 본다.
  * 직접 써 보는 칸이나 채점은 없다(그건 문제 풀기)
  */
-export function RecordBrowse({ isAdmin, active }: { isAdmin: boolean; active: boolean }) {
+export function RecordBrowse({
+  isAdmin,
+  active,
+  request,
+  onRequestDone,
+}: {
+  isAdmin: boolean
+  active: boolean
+  // 판례 화면에서 '이 카드를 열어 달라'는 요청. nonce 로 같은 카드도 다시 열 수 있다
+  request?: { cardId: string; nonce: number } | null
+  onRequestDone?: () => void
+}) {
   const [cards, setCards] = useState<RecordCard[] | undefined>(undefined) // undefined = 불러오는 중
   const [loadError, setLoadError] = useState('')
   const [query, setQuery] = useState('')
@@ -112,6 +123,23 @@ export function RecordBrowse({ isAdmin, active }: { isAdmin: boolean; active: bo
       .sort((a, b) => (rank.get(a.c.subject ?? '') ?? 99) - (rank.get(b.c.subject ?? '') ?? 99) || a.i - b.i)
       .map((x) => x.c)
   }, [all, groups, group, kinds, years, query, sort])
+
+  // 요청이 오면(카드를 다 읽은 뒤) 칩·검색을 비우고 그 카드를 연다 — 필터에 가려지면 열리지 않기 때문이다
+  const requestNonce = request?.nonce
+  useEffect(() => {
+    if (!request || !cards) return
+    setQuery('')
+    setGroup(null)
+    setKinds([])
+    setYears([])
+    setAnsView('textbook')
+    if (cards.some((c) => c.id === request.cardId)) {
+      setOpenId(request.cardId)
+      window.scrollTo({ top: 0 })
+    }
+    onRequestDone?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestNonce, cards])
 
   const pos = openId ? shown.findIndex((c) => c.id === openId) : -1
   const open = pos >= 0 ? shown[pos] : null

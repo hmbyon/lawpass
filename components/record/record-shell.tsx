@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ImportPanel } from '@/components/case-study/import-panel'
 import { NotesViewer } from '@/components/record/notes-viewer'
 import { DrillView } from '@/components/record/drill-view'
@@ -10,7 +10,16 @@ import { RecordBrowse } from '@/components/record/record-browse'
 type RecordTab = 'notes' | 'drill' | 'import' | 'browse' | 'misses'
 
 // 기록형 화면의 탭 줄 + 본문. 탭 줄 클래스는 사례형(case-study-shell)과 같다
-export function RecordShell({ isAdmin }: { isAdmin: boolean }) {
+export function RecordShell({
+  isAdmin,
+  openRequest,
+  onOpenRequestDone,
+}: {
+  isAdmin: boolean
+  // 판례 화면의 기록형 출처 칩 — 답안·목차에서 그 카드를 연다
+  openRequest?: { cardId: string; nonce: number } | null
+  onOpenRequestDone?: () => void
+}) {
   const [tab, setTab] = useState<RecordTab>('notes')
   // 탭마다 스크롤 자리를 기억했다가 돌아오면 되돌린다. 정리본 열람·문제 풀기는 숨길 뿐 언마운트하지 않아
   // 고른 과목·부·펼친 항목, 풀던 카드와 읽어 둔 문서가 그대로 남는다
@@ -32,6 +41,14 @@ export function RecordShell({ isAdmin }: { isAdmin: boolean }) {
     setTab(next)
     requestAnimationFrame(() => window.scrollTo({ top: scroll.current[next] }))
   }
+  // 열어 달라는 요청이 오면 답안·목차 탭으로 옮긴다(탭이 안 열려 있으면 마운트한다)
+  const openNonce = openRequest?.nonce
+  useEffect(() => {
+    if (openNonce === undefined) return
+    setBrowseMounted(true)
+    setTab('browse')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openNonce])
   const tabs: { id: RecordTab; label: string; icon: string }[] = [
     { id: 'notes', label: '정리본 열람', icon: '📚' },
     // 사례형처럼 가져오기를 앞쪽에
@@ -69,7 +86,7 @@ export function RecordShell({ isAdmin }: { isAdmin: boolean }) {
         </div>
         {browseMounted && (
           <div className={tab === 'browse' ? undefined : 'hidden'}>
-            <RecordBrowse isAdmin={isAdmin} active={tab === 'browse'} />
+            <RecordBrowse isAdmin={isAdmin} active={tab === 'browse'} request={openRequest} onRequestDone={onOpenRequestDone} />
           </div>
         )}
         {drillMounted && (
