@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Question, WrongNote } from '@/lib/types'
+import { useCaseMemos } from '@/lib/useCaseMemos'
+import { memoText, type CaseMemoMap } from '@/lib/caseMemos'
 import { getSolvedCounts, SOLVED_CHANGED_EVENT } from '@/lib/store'
 import { solvedCountOf } from '@/lib/solvedMerge'
 import { buildNoteMarks, markForCase, summarizeMarksForCase, type NoteMark } from '@/lib/caseMarks'
@@ -45,6 +47,8 @@ import { useSavedHighlights, readSavedHighlights } from '@/lib/useSavedHighlight
 // 내가 객관식에서 남긴 틀림·헷갈림·찍음(문제 id → 표시). 카드·문항 버튼이 읽기만 한다
 const NoteMarksContext = createContext<Map<string, NoteMark>>(new Map())
 // 오답노트(문제 id → 노트). 문제 화면에 내 답·헷갈림을 그리려고 쓴다
+// 판례 카드별 내 메모(키워드 한 줄 등). 요지와 판례번호 줄 사이에 보이고, 펼친 카드의 🖊️ 로 쓴다
+const CaseMemoContext = createContext<{ memos: CaseMemoMap; setMemo: (key: string, text: string) => void }>({ memos: {}, setMemo: () => {} })
 // 내가 한 번이라도 채점해 본 문제 id (문제번호 버튼을 강조한다)
 const SolvedIdsContext = createContext<Set<string>>(new Set())
 const WrongNotesContext = createContext<Map<string, WrongNote>>(new Map())
@@ -650,6 +654,26 @@ function CaseCard({
   const hasCaseStudy = caseStudySources.length > 0
   const hasRecord = recordSources.length > 0
   const hasObjective = showObjective && group.questions.length > 0
+  // 내 메모. 접힌 카드에서는 한 줄만 보이고, 펼친 카드의 🖊️ 로 쓰고 고친다
+  const { memos, setMemo } = useContext(CaseMemoContext)
+  const memo = memoText(memos, group.key)
+  const [memoOpen, setMemoOpen] = useState(false)
+  const [memoDraft, setMemoDraft] = useState('')
+  useEffect(() => {
+    if (!expanded) setMemoOpen(false)
+  }, [expanded])
+  function toggleMemo() {
+    if (memoOpen) {
+      setMemoOpen(false)
+    } else {
+      setMemoDraft(memo)
+      setMemoOpen(true)
+    }
+  }
+  function saveMemo() {
+    setMemo(group.key, memoDraft.trim())
+    setMemoOpen(false)
+  }
   // 이 판례를 인용한 문제 중 내가 틀리거나 헷갈림·찍음으로 표시한 문제 수 (선택형 출처에서만)
   const noteMarks = useContext(NoteMarksContext)
   const markSummary = useMemo(() => (showObjective ? summarizeMarksForCase(group.questions, group.caseNumber, noteMarks) : null), [showObjective, group.questions, noteMarks])
@@ -718,6 +742,20 @@ function CaseCard({
           <p className="flex-1 text-sm text-muted-foreground leading-relaxed">요지 없음</p>
         )}
         <span className="shrink-0 text-xs font-semibold text-primary tabular-nums">{countLabel}</span>
+        {expanded && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              toggleMemo()
+            }}
+            aria-label={memo ? '메모 고치기' : '메모 쓰기'}
+            title={memo ? '메모 고치기' : '이 판례에 메모 (키워드 등)'}
+            className={`shrink-0 -mt-0.5 text-sm leading-none transition-colors ${memo ? 'text-yellow-500' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            🖊️
+          </button>
+        )}
         <button
           type="button"
           aria-expanded={expanded}
@@ -731,6 +769,35 @@ function CaseCard({
           {expanded ? '▾' : '▸'}
         </button>
       </div>
+
+      {/* 내 메모: 요지와 판례번호 줄 사이. 접힌 카드에서는 한 줄만, 편집 중에는 입력칸 */}
+      {memoOpen ? (
+        <div onClick={(e) => e.stopPropagation()} className="space-y-1.5">
+          <textarea
+            value={memoDraft}
+            onChange={(e) => setMemoDraft(e.target.value)}
+            placeholder="이 판례의 키워드·메모 (예: 사증발급거부처분)"
+            rows={2}
+            autoFocus
+            className="w-full bg-input border border-border rounded-lg px-2 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring resize-none"
+          />
+          <div className="flex gap-2 justify-end">
+            <button type="button" onClick={() => setMemoOpen(false)} className="text-xs text-muted-foreground hover:text-foreground">취소</button>
+            {memo && (
+              <button type="button" onClick={() => { setMemo(group.key, ''); setMemoOpen(false) }} className="text-xs text-red-400 hover:text-red-300">삭제</button>
+            )}
+            <button type="button" onClick={saveMemo} className="text-xs text-primary font-medium hover:opacity-80">저장</button>
+          </div>
+        </div>
+      ) : (
+        memo && (
+          <p
+            className={`px-2 py-1 bg-yellow-100 text-yellow-900 border-l-2 border-yellow-500/50 rounded-r text-xs break-words dark:bg-yellow-900/20 dark:text-yellow-300 ${expanded ? 'whitespace-pre-wrap' : 'line-clamp-1'}`}
+          >
+            🖊️ {memo}
+          </p>
+        )
+      )}
 
       <p className="text-[11px] text-muted-foreground">
         {group.court ? `${group.court} ` : ''}
@@ -897,6 +964,7 @@ export function CasesTab({
     }
   }, [baseDigest, recordCards, questions, caseIndex])
   const noteMarks = useMemo(() => buildNoteMarks(wrongNotes), [wrongNotes])
+  const caseMemos = useCaseMemos()
   // 풀어본 문제(채점 기록 + 오답노트 횟수). 대시보드의 '푼 문제'와 같은 기준이다. 동기화로 받은 기록도 반영되게 바뀔 때마다 다시 읽는다
   const [solvedCounts, setSolvedCounts] = useState<Record<string, number>>(() => getSolvedCounts())
   useEffect(() => {
@@ -1006,7 +1074,15 @@ export function CasesTab({
   )
   // 검색은 필터 결과를 한 번 더 거른다. 단원 칩의 '있는 것'(availableUnits)은 scoped 로
   // 계산하므로, 타이핑하는 동안 칩이 사라지지는 않는다
-  const searchedAll = useMemo(() => searchCases(scoped, query), [scoped, query])
+  // 내 메모에 적어 둔 키워드로도 찾는다(요지에 없는 키워드를 메모해 두는 용도라서)
+  const searchedAll = useMemo(() => {
+    const found = searchCases(scoped, query)
+    const q = query.replace(/\s+/g, '').toLowerCase()
+    if (!q) return found
+    const have = new Set(found.map((g) => g.key))
+    const byMemo = scoped.filter((g) => !have.has(g.key) && memoText(caseMemos.memos, g.key).replace(/\s+/g, '').toLowerCase().includes(q))
+    return byMemo.length > 0 ? scoped.filter((g) => have.has(g.key) || byMemo.includes(g)) : found
+  }, [scoped, query, caseMemos.memos])
   // "즐겨찾기만"을 켜면 즐겨찾은 판례만 남긴다. 선고 시기(최근 N년)는 적용하지 않는다 —
   // 내가 골라 둔 판례가 기간 밖이라고 사라지면 즐겨찾기의 뜻이 없다
   const searched = useMemo(() => {
@@ -1205,6 +1281,7 @@ export function CasesTab({
   return (
     <NoteMarksContext.Provider value={noteMarks}>
     <SolvedIdsContext.Provider value={solvedIds}>
+    <CaseMemoContext.Provider value={caseMemos}>
     <WrongNotesContext.Provider value={notesById}>
     <CaseJumpContext.Provider value={jumpApi}>
     <div className="space-y-4 max-w-2xl mx-auto">
@@ -1649,6 +1726,7 @@ export function CasesTab({
     </div>
     </CaseJumpContext.Provider>
     </WrongNotesContext.Provider>
+    </CaseMemoContext.Provider>
     </SolvedIdsContext.Provider>
     </NoteMarksContext.Provider>
   )
