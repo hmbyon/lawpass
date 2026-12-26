@@ -779,19 +779,6 @@ export function findCaseMentions(q: Question, caseNumber: string): CaseMention[]
   return out
 }
 
-/**
- * 이 판례를 인용한 선지·보기 라벨(①, ㄱ …)을 모은다. 선지별 해설에 사건번호가 든 곳만 센다.
- * 해설 전체(선지 구분이 없는 해설)에서만 나온 판례는 라벨이 비어 있다
- */
-export function citingChoiceLabels(q: Question, caseNumber: string): string[] {
-  const out: string[] = []
-  for (const m of findCaseMentions(q, caseNumber)) {
-    const label = /^(.+)번 해설$/.exec(m.where)?.[1] ?? /^보기 (.+) 해설$/.exec(m.where)?.[1]
-    if (label && !out.includes(label)) out.push(label)
-  }
-  return out
-}
-
 /** 그 문제의 해설 전문 (조각을 못 찾았을 때 통째로 보여주기 위한 것) */
 export function allExplanationText(q: Question): CaseMention[] {
   const out: CaseMention[] = []

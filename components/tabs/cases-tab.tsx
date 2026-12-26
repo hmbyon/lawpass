@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Question, WrongNote } from '@/lib/types'
-import { buildNoteMarks, markForCase, summarizeMarksForCase, type NoteMark } from '@/lib/caseMarks'
+import { buildNoteMarks, summarizeMarks, type NoteMark } from '@/lib/caseMarks'
 import type { ExamType, Subject } from '@/lib/types'
 import { SUBJECT_UNITS } from '@/lib/units'
 import { getAppMode } from '@/lib/appMode'
@@ -71,7 +71,7 @@ function QuestionLine({
   // 판례 조각을 먼저 보여주고 해설 전체는 눌러야 나온다. 이 화면에 온 이유가 그 판례이지
   // 문제 전체가 아니기 때문이다
   const [showAll, setShowAll] = useState(false)
-  const mark = markForCase(q, caseNumber, useContext(NoteMarksContext).get(q.id))
+  const mark = useContext(NoteMarksContext).get(q.id)
   const mentions = useMemo(() => findCaseMentions(q, caseNumber), [q, caseNumber])
   const whole = useMemo(() => allExplanationText(q), [q])
   const jump = useContext(CaseJumpContext)
@@ -640,7 +640,7 @@ function CaseCard({
   const hasObjective = showObjective && group.questions.length > 0
   // 이 판례를 인용한 문제 중 내가 틀리거나 헷갈림·찍음으로 표시한 문제 수 (선택형 출처에서만)
   const noteMarks = useContext(NoteMarksContext)
-  const markSummary = useMemo(() => (showObjective ? summarizeMarksForCase(group.questions, group.caseNumber, noteMarks) : null), [showObjective, group.questions, noteMarks])
+  const markSummary = useMemo(() => (showObjective ? summarizeMarks(group.questions, noteMarks) : null), [showObjective, group.questions, noteMarks])
   // 출제 횟수는 소스별로 ("선택형 3 · 사례형 2", 0 은 생략). 통합 화면이 아니면 예전 표기
   const countLabel = unified
     ? [
