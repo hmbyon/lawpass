@@ -35,7 +35,20 @@ export function asReadOnlyNote(q: Question): WrongNote {
   }
 }
 
-export function NoteQuestionView({ note, onChanged, summaryOnly = false }: { note: WrongNote; onChanged?: () => void; summaryOnly?: boolean }) {
+// 지금 보고 있는 판례를 인용한 선지·보기에 붙일 강조 (판례 탭에서 넘긴다)
+const CITED_RING = 'outline outline-2 -outline-offset-1 outline-primary/70'
+
+export function NoteQuestionView({
+  note,
+  onChanged,
+  summaryOnly = false,
+  citedLabels,
+}: {
+  note: WrongNote
+  onChanged?: () => void
+  summaryOnly?: boolean
+  citedLabels?: string[]
+}) {
   const q = note.question
   // 선학습과 같은 판정: subItems 가 있으면 그것, 없으면 지문에서 ㄱㄴㄷ/가나다 줄을 파싱한다
   const subChoices = resolveSubChoices(q)
@@ -112,9 +125,10 @@ export function NoteQuestionView({ note, onChanged, summaryOnly = false }: { not
                     // ㄱㄴㄷㄹ 보기가 있는 문제에서 헷갈렸다고 고른 것은 선지 번호가 아니라 이 보기다
                     const confused = note.confusedWith?.includes(item.label) ?? false
                     const diff = diffs.get(canonicalSubLabel(item.label))
+                    const cited = citedLabels?.includes(item.label) ?? false
                     return (
                       <div key={item.label}>
-                        <div className={`flex gap-2 items-start text-xs ${
+                        <div className={`flex gap-2 items-start text-xs ${cited ? `rounded-md ${CITED_RING} ` : ''}${
                             diff
                               ? 'rounded-md bg-red-100 px-1.5 py-1 ring-1 ring-red-400/60 dark:bg-red-900/20'
                               : confused
@@ -187,7 +201,7 @@ export function NoteQuestionView({ note, onChanged, summaryOnly = false }: { not
                         : mine.includes(c.label)
                           ? 'border-red-500 bg-red-100 text-red-900 dark:border-red-600 dark:bg-red-900/20 dark:text-red-300'
                           : 'border-border text-muted-foreground'
-                    } ${
+                    } ${citedLabels?.includes(c.label) ? CITED_RING : ''} ${
                       // 헷갈린 선지는 ㄱㄴㄷ 보기와 같은 노란 박스로 감싼다. 정답·내 답 색 위에는 노란 테두리만 더한다
                       note.confusedWith?.includes(c.label)
                         ? isAnswerLabel(q.answer, c.label) || mine.includes(c.label)
@@ -209,6 +223,7 @@ export function NoteQuestionView({ note, onChanged, summaryOnly = false }: { not
                     {/* 표시는 오른쪽에 세로로 쌓는다(정답 → 헷갈림 → 내 답). 가로로 늘어놓으면 표시가 폭을 차지해
                         선지 글이 왼쪽으로 몰리고 여백만 늘었다 */}
                     <div className="ml-auto flex shrink-0 flex-col items-end gap-0.5">
+                      {citedLabels?.includes(c.label) && <span className="font-semibold text-primary">📌 이 판례</span>}
                       {isAnswerLabel(q.answer, c.label) && (
                         <span>✓ 정답{isMultiAnswer(q.answer) && !mine.includes(c.label) ? ' · 놓침' : ''}</span>
                       )}

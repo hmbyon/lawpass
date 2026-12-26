@@ -19,7 +19,7 @@ import {
   findCaseMentions, allExplanationText, previewMention, selectedUnitsOf, mergeUnitSelection,
   searchCases, inOrigin, caseStudySubjectLabel, subjectsOfCase, caseStudySourceSubjects, caseStudyProblemCount, casesSummaryTail, recordProblemCount, caseStudySourceIn,
   stripBucketLabels, groupCaseStudySources, caseStudyExamLabel, caseStudyQuestionLabel, caseNumberSpans,
-  toggleExpanded, allVisibleExpanded, setVisibleExpanded, expandAllNeedsConfirm, normalizeCaseNumber,
+  toggleExpanded, allVisibleExpanded, setVisibleExpanded, expandAllNeedsConfirm, normalizeCaseNumber, citingChoiceLabels,
   type CaseGroup, type CaseSort, type CaseOrigin, type CaseSource,
 } from '@/lib/caseDigest'
 import type { Card, CaseIndex } from '@/lib/caseStudy/types'
@@ -78,6 +78,8 @@ function QuestionLine({
   // 헷갈림·찍음은 그 판례를 인용한 선지에 건 것만 보인다(markForCase). 틀림·푼 문제 표시는 문제 단위
   const mark = markForCase(q, caseNumber, useContext(NoteMarksContext).get(q.id))
   const solved = useContext(SolvedIdsContext).has(q.id)
+  // 이 판례를 인용한 선지·보기 (문제번호 옆과 문제 화면에서 강조한다)
+  const citing = useMemo(() => citingChoiceLabels(q, caseNumber), [q, caseNumber])
   const mentions = useMemo(() => findCaseMentions(q, caseNumber), [q, caseNumber])
   const whole = useMemo(() => allExplanationText(q), [q])
   const jump = useContext(CaseJumpContext)
@@ -117,6 +119,7 @@ function QuestionLine({
         }`}
       >
         {q.no}번
+        {citing.length > 0 && <span className="ml-1" title="이 판례를 인용한 선지">{citing.join('')}</span>}
         {mark && (
           <span
             className="ml-1 inline-flex gap-0.5"
@@ -136,7 +139,7 @@ function QuestionLine({
             {q.unit ? ` · ${q.unit}` : ''}
           </p>
           {/* 선학습·오답노트와 같은 문제 화면(지문·선지·O/X·요약줄·펜). 판례 탭에서는 상세 해설 블록은 빼고 요약줄까지만 보인다 */}
-          <NoteQuestionView note={note} summaryOnly />
+          <NoteQuestionView note={note} summaryOnly citedLabels={citing} />
           {othersAll.length > 0 && jump && (
             <div className="space-y-1">
               {othersAll.map(([label, nums]) => (
