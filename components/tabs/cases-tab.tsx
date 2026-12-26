@@ -290,7 +290,7 @@ function SummaryText({ groupKey, text }: { groupKey: string; text: string }) {
   return api ? <PenText id="sum" text={text} /> : <CollapsedSummary groupKey={groupKey} text={text} />
 }
 
-// 편집기로 감쌀 카드. 펼친 카드는 늘, 접힌 카드도 화면 가까이 오면(CaseCard 의 armed) 감싸서 펼치지 않고도 바로 펜을 쓴다
+// 편집기로 감쌀 카드. 펼친 카드만 감싼다(접힌 카드는 읽기 전용 요약만 보인다)
 // suspended: 카드 안에서 문제 화면(NoteQuestionView, 자기 펜 편집기가 있다)을 열어 둔 동안은 카드 쪽 펜 층을 쉬게 한다 — 두 층이 한 획을 같이 받으면 안 된다
 function PenScope({ on, suspended, groupKey, children }: { on: boolean; suspended: boolean; groupKey: string; children: ReactNode }) {
   return on ? <PenEditor groupKey={groupKey} suspended={suspended}>{children}</PenEditor> : <>{children}</>
@@ -638,21 +638,6 @@ function CaseCard({
   const hasCaseStudy = caseStudySources.length > 0
   const hasRecord = recordSources.length > 0
   const hasObjective = showObjective && group.questions.length > 0
-  // 접힌 카드도 화면 가까이 오면 펜 편집기를 붙인다(한 번 붙으면 유지). 멀리 있는 수백 장에 서버 조회·캔버스를 한꺼번에 걸지 않으려고
-  // 화면 가까이 올 때까지 기다린다. 펼친 카드는 늘 붙어 있다
-  const rootRef = useRef<HTMLDivElement>(null)
-  const [armed, setArmed] = useState(false)
-  useEffect(() => {
-    if (armed) return
-    if (expanded) { setArmed(true); return }
-    const el = rootRef.current
-    if (!el || typeof IntersectionObserver === 'undefined') { setArmed(true); return }
-    const io = new IntersectionObserver((list) => {
-      if (list.some((e) => e.isIntersecting)) { setArmed(true); io.disconnect() }
-    }, { rootMargin: '400px 0px' })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [armed, expanded])
   // 이 판례를 인용한 문제 중 내가 틀리거나 헷갈림·찍음으로 표시한 문제 수 (선택형 출처에서만)
   const noteMarks = useContext(NoteMarksContext)
   const markSummary = useMemo(() => (showObjective ? summarizeMarks(group.questions, noteMarks) : null), [showObjective, group.questions, noteMarks])
@@ -665,8 +650,8 @@ function CaseCard({
       ].filter(Boolean).join(' · ')
     : `${group.count}회 출제`
   return (
-    <div ref={rootRef} data-case-key={group.key} className="bg-card border border-border rounded-xl p-3.5 space-y-2">
-      <PenScope on={expanded || armed} suspended={!!openId?.startsWith(`${group.key}|`)} groupKey={group.key}>
+    <div data-case-key={group.key} className="bg-card border border-border rounded-xl p-3.5 space-y-2">
+      <PenScope on={expanded} suspended={!!openId?.startsWith(`${group.key}|`)} groupKey={group.key}>
       {/* 헤더(요지·횟수·판례번호 줄)를 누르면 펼치고 접는다. 키보드는 오른쪽 ▸/▾ 버튼이 맡는다(aria-expanded).
           별은 헤더 클릭으로 번지지 않게 막는다 */}
       <div
