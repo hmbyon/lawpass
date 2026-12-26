@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { CASE_SUMMARY_CLUSTERS } from '../lib/caseSummaryClusters'
 import { buildCaseDigest, buildUnifiedCaseDigest, normalizeCaseNumber, caseStudyProblemCount, caseStudySubjectLabel, filterCases, inOrigin, mergeUnitSelection, originCount, questionMatcher, recordProblemCount, selectedUnitsOf, subjectsOfCase, type CaseDigest, type CaseOrigin } from '../lib/caseDigest'
 import { isRecordCard } from '../lib/caseStudy/group'
 import { RECORD_CASE_UNITS } from '../lib/record/caseUnits'
@@ -288,4 +289,24 @@ if (!objDir || !caseDir) {
   assert.equal(questionMatcher({ examYears: ['2021'] })(qs[2]), true)
   assert.equal(questionMatcher({ examYears: ['2021'] })(qs[0]), false)
   console.log('ok   questionMatcher·summaryQuestions')
+}
+
+// ── 같은 뜻 요약 묶음(CASE_SUMMARY_CLUSTERS): 묶음의 문구들은 한 줄로 합쳐지고 문제들도 합쳐진다 ──
+{
+  const key = Object.keys(CASE_SUMMARY_CLUSTERS).find((k) => CASE_SUMMARY_CLUSTERS[k][0].length >= 3)!
+  assert.ok(key, '묶음 표에 3개 이상 묶인 판례가 있어야 한다')
+  assert.equal(normalizeCaseNumber(key), key, '표의 키는 정규화된 판례 키다')
+  const [rep, m1, m2] = CASE_SUMMARY_CLUSTERS[key][0]
+  const mk = (id: string, no: number, summary: string) =>
+    ({ id, no, subject: '민법', examType: '변호사시험', year: 2023, cases: [{ caseNumber: key, summary }] }) as unknown as Question
+  const g = buildUnifiedCaseDigest([mk('a', 1, m1), mk('b', 2, m2), mk('c', 3, rep), mk('d', 4, '표에 없는 전혀 다른 요약 문구')]).groups[0]
+  assert.equal(g.otherSummaries, 1, '같은 묶음 3개 + 표에 없는 1개 → 2줄')
+  const longest = [m1, m2, rep].reduce((a, b) => (b.length > a.length ? b : a))
+  assert.equal(g.summary, longest, '첫 줄은 묶음 안에서 가장 긴 문구 그대로')
+  assert.deepEqual(g.summaryQuestions.map((q) => q.id).sort(), ['a', 'b', 'c'], '묶인 문제들이 합쳐진다')
+  assert.deepEqual(g.otherSummaryList.map((o) => o.text), ['표에 없는 전혀 다른 요약 문구'])
+  // 표에 없는 글자는 묶이지 않는다
+  const g2 = buildUnifiedCaseDigest([mk('a', 1, m1), mk('b', 2, m1 + ' ')]).groups[0]
+  assert.equal(g2.otherSummaries, 0, '공백만 다른 같은 문구는 하나')
+  console.log('ok   CASE_SUMMARY_CLUSTERS')
 }

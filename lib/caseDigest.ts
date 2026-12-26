@@ -1,4 +1,5 @@
 import type { CaseRef, ExamType, ExplanationBlock, Question, Subject } from './types'
+import { CASE_SUMMARY_CLUSTERS } from './caseSummaryClusters'
 import { SUBJECT_UNITS } from './units'
 import { examMonthOf, examMonthLabel, type ExamMonthLabel, type SourceBucket } from './questionSource'
 import type { CaseIndex, CaseSubject, IndexProblem } from './caseStudy/types'
@@ -160,19 +161,39 @@ export interface CaseDigest {
   questionsWithCases: number // 판례가 하나라도 달린 문제 수
 }
 
-/** 대표를 뺀 다른 요약들을 문구별로 모아 인용한 문제를 붙인다 */
-export function otherSummariesOf(refs: { summary: string }[], questions: Question[], representative: string): { text: string; questions: Question[] }[] {
-  const byText = new Map<string, Question[]>()
+/**
+ * 한 판례의 요약들을 같은 뜻끼리 묶어 목록으로 만든다.
+ * - 같은 문구는 하나로 모으고 인용한 문제를 붙인다
+ * - CASE_SUMMARY_CLUSTERS 에 같은 뜻으로 묶여 있는 문구들은 한 줄로 합친다(문제들도 합친다). 표에 없거나 글자가 다른 문구는 따로 둔다
+ * - 첫 줄은 가장 긴 요약(longest)이 든 묶음이고(그 문구 그대로 — 거기에 쳐 둔 펜 표시가 문구로 가리켜진다),
+ *   나머지는 많은 문제가 쓴 요약, 긴 요약 순이다. 다른 묶음의 문구는 표의 대표 요약이다
+ */
+export function buildSummaryItems(
+  key: string,
+  refs: { summary: string }[],
+  questions: Question[],
+  longest: string
+): { text: string; questions: Question[] }[] {
+  const table = CASE_SUMMARY_CLUSTERS[key]
+  const clusterOf = new Map<string, number>()
+  table?.forEach((c, i) => c.forEach((t) => clusterOf.set(t.trim(), i)))
+  const merged = new Map<string, { text: string; questions: Question[]; members: string[] }>()
   refs.forEach((r, i) => {
     const t = (r.summary ?? '').trim()
-    if (!t || t === representative) return
-    const list = byText.get(t) ?? []
-    if (questions[i] && !list.includes(questions[i])) list.push(questions[i])
-    byText.set(t, list)
+    if (!t) return
+    const c = clusterOf.get(t)
+    const id = c === undefined ? `t:${t}` : `c:${c}`
+    const item = merged.get(id) ?? { text: c === undefined ? t : table[c][0].trim(), questions: [], members: [] }
+    if (!item.members.includes(t)) item.members.push(t)
+    if (questions[i] && !item.questions.includes(questions[i])) item.questions.push(questions[i])
+    merged.set(id, item)
   })
-  return Array.from(byText.entries())
-    .map(([text, qs]) => ({ text, questions: qs }))
+  const items = Array.from(merged.values())
+  const head = items.find((it) => it.members.includes(longest))
+  const rest = items
+    .filter((it) => it !== head)
     .sort((a, b) => b.questions.length - a.questions.length || b.text.length - a.text.length)
+  return [...(head ? [{ ...head, text: longest }] : []), ...rest].map(({ text, questions: qs }) => ({ text, questions: qs }))
 }
 
 function pick(list: string[]): { summary: string; otherSummaries: number } {
@@ -258,7 +279,8 @@ export function buildUnifiedCaseDigest(questions: Question[], caseIndex?: CaseIn
   }
 
   const all: CaseGroup[] = Array.from(groups.entries()).map(([key, g]) => {
-    const { summary, otherSummaries } = pick(g.refs.map((r) => r.summary))
+    const { summary } = pick(g.refs.map((r) => r.summary))
+    const items = buildSummaryItems(key, g.refs, g.questions, summary)
     // 선고일·법원은 비어 있는 사본이 섞이므로, 적혀 있는 것 중 첫 번째를 쓴다
     const decidedDate = g.refs.find((r) => r.decidedDate?.trim())?.decidedDate
     const objective = g.questions.length
@@ -269,9 +291,9 @@ export function buildUnifiedCaseDigest(questions: Question[], caseIndex?: CaseIn
       decidedDate,
       court: g.refs.find((r) => r.court?.trim())?.court,
       summary,
-      otherSummaries,
-      summaryQuestions: g.refs.map((r, i) => (r.summary ?? '').trim() === summary ? g.questions[i] : null).filter((q): q is Question => !!q),
-      otherSummaryList: otherSummariesOf(g.refs, g.questions, summary),
+      otherSummaries: Math.max(0, items.length - 1),
+      summaryQuestions: items[0]?.questions ?? [],
+      otherSummaryList: items.slice(1),
       year: decidedYear(decidedDate),
       questions: g.questions,
       count: g.questions.length,
