@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildCaseDigest, buildUnifiedCaseDigest, normalizeCaseNumber, caseStudyProblemCount, caseStudySubjectLabel, filterCases, inOrigin, mergeUnitSelection, originCount, recordProblemCount, selectedUnitsOf, type CaseDigest, type CaseOrigin } from '../lib/caseDigest'
+import { buildCaseDigest, buildUnifiedCaseDigest, normalizeCaseNumber, caseStudyProblemCount, caseStudySubjectLabel, filterCases, inOrigin, mergeUnitSelection, originCount, recordProblemCount, selectedUnitsOf, subjectsOfCase, type CaseDigest, type CaseOrigin } from '../lib/caseDigest'
 import { isRecordCard } from '../lib/caseStudy/group'
 import { RECORD_CASE_UNITS } from '../lib/record/caseUnits'
 import { SUBJECT_UNITS } from '../lib/units'
@@ -206,6 +206,16 @@ console.log('통과: 기록형 카드 — 합치기, 문항 라벨, 과목 칩 �
   assert.deepEqual(keysU(['채권총론'], ['민법']), ['1996다23207'], '과목 칩(민법)과 함께 골라도 같다')
   assert.deepEqual(keysU(['물권법']), [], '붙은 단원이 아니면 빠진다 — 단원을 모르는 판례(2099다1)도 빠진다')
   assert.deepEqual(keysU(['범죄론']), ['1996다23207', '2000다19373', '2099다1'], '민사 판례는 형법 단원 선택에 영향 없음')
+  // 과목 칩만 골라도(단원 없이) 기록형 판례가 그 판례의 단원이 속한 과목으로 걸린다 — 기록형 과목 이름('민사')이 아니어도
+  assert.deepEqual(keysU([], ['민법']), ['1996다23207'], '민법 칩 → 단원이 채권총론인 판례')
+  assert.deepEqual(keysU([], ['민사소송법']), ['2000다19373'], '민사소송법 칩 → 단원이 강제집행인 판례')
+  assert.deepEqual(keysU([], ['형법']), [], '형법 칩 → 민사 판례는 안 걸린다')
+  assert.deepEqual(keysU([], ['민사']), ['1996다23207', '2000다19373', '2099다1'], '기록형 과목 이름으로는 예전처럼 걸린다')
+  const gOf = (k: string) => ud.groups.find((g) => g.key === k)!
+  assert.deepEqual(subjectsOfCase(gOf('1996다23207'), 'record'), ['민법'])
+  assert.deepEqual(subjectsOfCase(gOf('2000다19373'), 'record'), ['민사소송법'])
+  assert.deepEqual(subjectsOfCase(gOf('2099다1'), 'record'), [], '단원을 못 붙인 기록형 전용 판례는 과목을 못 정한다')
+  assert.deepEqual(subjectsOfCase(gOf('1996다23207'), 'objective'), [], '선택형 칩에서는 기록형 출처의 과목을 더하지 않는다')
   const src = ud.groups.find((g) => g.key === '1996다23207')!.sources[0]
   assert.deepEqual(src.kind === 'caseStudy' ? src.units : null, ['채권총론'], '출처에 판례의 단원이 실린다')
 }

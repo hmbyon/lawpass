@@ -378,6 +378,34 @@ export function caseStudySubjectLabel(subject: string): string {
   return CASE_STUDY_SUBJECT[subject] ?? subject
 }
 
+const unitOwnerSubjects = (unit: string): string[] =>
+  (Object.keys(SUBJECT_UNITS) as Subject[]).filter((s) => (SUBJECT_UNITS[s] as readonly string[]).includes(unit))
+
+/**
+ * 판례를 인용한 출처 하나가 걸치는 선택형 과목.
+ * 사례형은 과목 이름을 선택형 이름으로 옮기면 되고, 기록형은 '공법·민사·형사'라 과목이 하나로 정해지지 않으므로
+ * 같은 판례를 인용한 선택형 문제의 과목과, 판례에 붙여 둔 단원(RECORD_CASE_UNITS)이 속한 과목으로 정한다.
+ * 어느 쪽으로도 못 정하면 빈 목록이다
+ */
+export function caseStudySourceSubjects(g: CaseGroup, s: Extract<CaseSource, { kind: 'caseStudy' }>): string[] {
+  const label = caseStudySubjectLabel(s.subject)
+  const related = RECORD_RELATED_SUBJECTS[label]
+  if (!related) return label in SUBJECT_UNITS ? [label] : []
+  const found = new Set<string>()
+  for (const q of g.questions) if (related.includes(q.subject)) found.add(q.subject)
+  for (const u of s.units ?? []) for (const sub of unitOwnerSubjects(u)) if (related.includes(sub)) found.add(sub)
+  return Array.from(found)
+}
+
+/** 판례가 걸치는 과목 전부(선택형 과목 이름). 선택형 문제의 과목에, 그 칩에서 인용된 사례형·기록형 출처의 과목을 더한다 */
+export function subjectsOfCase(g: CaseGroup, origin: CaseOrigin): string[] {
+  const out = new Set<string>(g.subjects)
+  for (const s of g.sources) {
+    if (s.kind === 'caseStudy' && caseStudySourceIn(s, origin)) for (const sub of caseStudySourceSubjects(g, s)) out.add(sub)
+  }
+  return Array.from(out)
+}
+
 /** 출제연도 라벨. 칩에 그대로 쓰는 문자열이라 필터와 화면이 같은 함수를 쓴다 (문제 풀기 화면의 연도 칩과 같은 표기) */
 export function examYearLabel(year: number): string {
   return String(year)
@@ -429,7 +457,9 @@ export function filterCases(
     const unitsChosen = related.some((r) => unitsFor(r).length > 0)
     // 단원을 골랐으면 기록형은 자기 과목 칩('민사')이 아니라 연관된 선택형 과목 칩('민법')으로도 걸린다 —
     // 과목 칩을 골라 단원을 고르는 게 보통이라, 이걸 막으면 기록형은 단원을 골라도 늘 빠진다
-    if (subjects.length > 0 && !subjects.includes(subject) && !(unitsChosen && related.some((r) => subjects.includes(r)))) return false
+    // 기록형은 '공법' 같은 과목 이름만 달고 있으므로, 같은 판례를 인용한 선택형 문제의 과목·붙여 둔 단원의 과목(헌법·행정법…)으로도 걸린다
+    const bySourceSubject = caseStudySourceSubjects(g, s).some((r) => subjects.includes(r))
+    if (subjects.length > 0 && !subjects.includes(subject) && !bySourceSubject && !(unitsChosen && related.some((r) => subjects.includes(r)))) return false
     if (unitsChosen) {
       // 기록형 판례에 붙여 둔 단원이 고른 단원에 걸리거나, 같은 판례의 선택형 단원이 걸리면 남긴다
       const byCard = !!s.units?.some((u) => related.some((r) => unitsFor(r).includes(u)))

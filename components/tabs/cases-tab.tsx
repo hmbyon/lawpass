@@ -17,7 +17,7 @@ import {
 import {
   buildUnifiedCaseDigest, filterCases, sortCases, periodLabel, PERIOD_OPTIONS, examYearLabel,
   findCaseMentions, allExplanationText, previewMention, selectedUnitsOf, mergeUnitSelection,
-  searchCases, inOrigin, caseStudySubjectLabel, caseStudyProblemCount, casesSummaryTail, recordProblemCount, caseStudySourceIn,
+  searchCases, inOrigin, caseStudySubjectLabel, subjectsOfCase, caseStudyProblemCount, casesSummaryTail, recordProblemCount, caseStudySourceIn,
   stripBucketLabels, groupCaseStudySources, caseStudyExamLabel, caseStudyQuestionLabel, caseNumberSpans,
   toggleExpanded, allVisibleExpanded, setVisibleExpanded, expandAllNeedsConfirm, normalizeCaseNumber,
   type CaseGroup, type CaseSort, type CaseOrigin, type CaseSource,
@@ -33,7 +33,7 @@ import { renderHighlighted, loadHighlights, saveHighlights, type FormatRange, ty
 import { resolveSubChoices } from '@/lib/subChoices'
 import { textHash } from '@/lib/caseStudy/answerFormats'
 import { HighlightEditor, type HighlightEditorApi } from '@/components/highlight-editor'
-import { useSavedHighlights } from '@/lib/useSavedHighlights'
+import { useSavedHighlights, readSavedHighlights } from '@/lib/useSavedHighlights'
 
 /**
  * 기출판례 — 해설에 인용된 판례를 판례 단위로 모아 보여준다.
@@ -289,6 +289,18 @@ function PenText({ id, text, caseNumber }: { id: string; text: string; caseNumbe
       {renderHighlighted(text, field, api.highlights, api.remove, [], formats)}
     </span>
   )
+}
+
+// 접힌 카드의 요지. 펼쳤을 때 펜으로 친 표시(PenText 의 'sum' 필드)를 읽기 전용으로 같이 그린다.
+// 편집기는 펼친 카드에만 있으므로 이 기기에 저장된 표시만 읽는다(서버 조회 없음)
+function CollapsedSummary({ groupKey, text }: { groupKey: string; text: string }) {
+  const safe = groupKey.replace(/[\/\s]+/g, '_')
+  const [marks, setMarks] = useState<Highlight[]>([])
+  useEffect(() => {
+    setMarks(readSavedHighlights('lawpass_casetabhl', safe))
+  }, [safe, text])
+  const field = `sum@${textHash(text)}`
+  return <>{marks.some((h) => h.field === field) ? renderHighlighted(text, field, marks) : text}</>
 }
 
 // 펼친 카드만 편집기로 감싼다. 접힌 카드는 그대로 둔다
@@ -744,7 +756,9 @@ function CaseCard({
           ✓
         </button>
         {group.summary ? (
-          <p className="flex-1 text-sm text-foreground leading-relaxed"><PenText id="sum" text={group.summary} /></p>
+          <p className="flex-1 text-sm text-foreground leading-relaxed">
+            {expanded ? <PenText id="sum" text={group.summary} /> : <CollapsedSummary groupKey={group.key} text={group.summary} />}
+          </p>
         ) : (
           // 사례형에만 나온 판례는 요지가 없다. 오류가 아니므로 보조 문구로만
           <p className="flex-1 text-sm text-muted-foreground leading-relaxed">요지 없음</p>
@@ -1076,10 +1090,16 @@ export function CasesTab({
    */
   const bySubject = useMemo(() => {
     if (subjects.length > 0) return null
-    return (Object.keys(SUBJECT_UNITS) as Subject[])
-      .map((subject) => ({ subject, cases: dated.filter((g) => g.subjects.includes(subject)) }))
+    // 기록형·사례형에만 나온 판례도 단원·같은 판례의 선택형 과목으로 정한 과목 섹션에 든다
+    const subjOf = new Map(dated.map((g) => [g.key, subjectsOfCase(g, effectiveOrigin)] as const))
+    const secs: { subject: string; cases: typeof dated }[] = (Object.keys(SUBJECT_UNITS) as Subject[])
+      .map((subject) => ({ subject: subject as string, cases: dated.filter((g) => subjOf.get(g.key)?.includes(subject)) }))
       .filter((sec) => sec.cases.length > 0)
-  }, [subjects, dated])
+    // 과목을 못 정한 판례(기록형에만 나왔고 단원도 못 붙인 것)는 숨기지 않고 끝에 따로 모은다
+    const rest = dated.filter((g) => (subjOf.get(g.key) ?? []).length === 0)
+    if (rest.length > 0) secs.push({ subject: '과목 미분류', cases: rest })
+    return secs
+  }, [subjects, dated, effectiveOrigin])
 
   const availableUnits = useMemo(
     () => Array.from(new Set(scoped.flatMap((g) => g.units))),

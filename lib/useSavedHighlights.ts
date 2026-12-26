@@ -12,6 +12,14 @@ function readLocal(key: string): CaseHighlightRecord | null {
     return null
   }
 }
+/**
+ * 이 기기에 저장된 표시만 읽는다(서버 조회 없음) — 접힌 카드가 요지에 친 표시를 읽기 전용으로 그릴 때 쓴다.
+ * 카드가 수백 개 보이는 목록에서 카드마다 서버를 부르지 않게 하려고 훅(useSavedHighlights)과 따로 뒀다
+ */
+export function readSavedHighlights(prefix: string, id: string): Highlight[] {
+  const uid = auth.currentUser?.uid ?? null
+  return readLocal(`${prefix}_${uid ?? 'guest'}_${getAppMode()}_${id}`)?.highlights ?? []
+}
 function writeLocal(key: string, record: CaseHighlightRecord) {
   try {
     localStorage.setItem(key, JSON.stringify(record))
