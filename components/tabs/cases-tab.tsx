@@ -1315,11 +1315,8 @@ export function CasesTab({
             <div className="space-y-2">
               <label className="text-xs font-medium text-muted-foreground">과목 (복수 선택)</label>
               <FilterChips
-                options={effectiveOrigin === 'record' ? availableSubjects : [
-                  ...Object.keys(SUBJECT_UNITS),
-                  // 선택형 과목이 아닌 사례형 과목(공법 기록형 등)은 이름 그대로 뒤에 붙인다
-                  ...availableSubjects.filter((s) => !(s in SUBJECT_UNITS)),
-                ]}
+                // 기록형 과목(공법·민사·형사)은 시험 과목이 아니라 기록형 칩 안에서만 칩으로 보인다
+                options={effectiveOrigin === 'record' ? availableSubjects : Object.keys(SUBJECT_UNITS)}
                 selected={subjects}
                 onChange={changeSubjects}
                 available={availableSubjects}

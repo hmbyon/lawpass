@@ -365,7 +365,7 @@ export function mergeUnitSelection(subject: string, current: string[], next: str
  * 기간은 선고일을 아는 판례에만 걸린다 (모르는 것은 화면이 따로 모아 보여준다)
  */
 // 사례형 과목 이름 → 선택형 과목 이름 (필터 칩은 선택형 이름으로 그려진다)
-export const CASE_STUDY_SUBJECT: Record<CaseSubject, Subject> = { 민법: '민법', 민소: '민사소송법' }
+export const CASE_STUDY_SUBJECT: Record<CaseSubject, Subject> = { 민법: '민법', 민소: '민사소송법', 형소: '형사소송법' }
 // 기록형이 걸치는 선택형 과목 — 기록형 문항의 단원을 같은 판례의 선택형 문제에서 빌릴 때 쓴다.
 // 기록형 과목 이름은 데이터에 따라 '공법'/'공법 기록형' 두 가지로 온다
 export const RECORD_RELATED_SUBJECTS: Record<string, string[]> = {
