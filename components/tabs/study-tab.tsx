@@ -443,6 +443,17 @@ function StudyBulkPreview({
     ? { ...parseSubExplanations(q.explanation), ...(q.subChoiceExplanations ?? {}) }
     : {}
 
+  // 선지별·보기별 해설이 하나도 없는 문제(예: 해설이 통짜 문자열 하나로만 들어 있는 문제)는
+  // 화면에 해설이 아예 안 뜨므로, 통합 해설(q.explanation)을 대신 보여 준다.
+  // 하나라도 있으면 각 자리에 이미 붙으므로 겹쳐 보이지 않게 숨긴다 (오답노트 화면과 같은 규칙)
+  const hasPerItemExplanation =
+    q.choices.some(
+      (c) => toExplanationBlocks(q.choiceExplanations?.[c.label]).length > 0 || !!q.choiceExplanationSummaries?.[c.label]?.trim(),
+    ) ||
+    Object.values(subExplanations).some((v) => !!v?.trim()) ||
+    (q.subItems ?? []).some((it) => toExplanationBlocks(it.explanation).length > 0 || !!it.explanationSummary?.trim())
+  const wholeExplanation = !hasPerItemExplanation ? q.explanation?.trim() : undefined
+
   const [highlights, setHighlights] = useState<Highlight[]>(() => loadHighlights(q.id))
   const [highlightPopup, setHighlightPopup] = useState<{ field: string; start: number; end: number; x: number; y: number } | null>(null)
   // 고른 스타일(한 번에 하나). 연속 적용이 편하도록 선택을 유지한다. 저장 형태는 여전히 배열이다
@@ -1166,6 +1177,17 @@ function StudyBulkPreview({
             )
           })}
         </div>
+        {wholeExplanation && (
+          <div className="bg-muted rounded-lg p-3">
+            <p className="text-[10px] text-primary font-medium mb-1">해설</p>
+            <p
+              ref={(el) => { fieldRefs.current['explanation'] = el }}
+              className="text-xs text-foreground leading-relaxed whitespace-pre-wrap break-words select-text"
+            >
+              {renderHighlighted(wholeExplanation, 'explanation', highlights, removeHighlight)}
+            </p>
+          </div>
+        )}
         <PenAnnotateLayer
           enabled={penGesture && !board.enabled}
           color={HIGHLIGHT_COLOR_HEX[penColor]}
