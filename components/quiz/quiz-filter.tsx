@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { FilterChips } from '@/components/filter-chips'
 import { getAppMode } from '@/lib/appMode'
 import { getSourceLabel } from '@/lib/sourceLabels'
@@ -84,7 +84,7 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
   const [examMonths, setExamMonths] = useState<ExamMonthLabel[]>([])
   const [years, setYears] = useState<string[]>([])
   const [units, setUnits] = useState<string[]>([])
-  // CBT 는 시험지 한 부(민사법 70문제)가 기본이다
+  // CBT 는 고른 시험지의 문항 수가 기본이다(아래 paperSize). 과목을 고르기 전에는 민사법 한 부 70
   const [count, setCount] = useState<number>(mode === 'cbt' ? 70 : 20)
   const [useTimer, setUseTimer] = useState(mode === 'cbt')
   const [allQuestions, setAllQuestions] = useState(false)
@@ -92,6 +92,24 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
   const [onlyUnsolved, setOnlyUnsolved] = useState(false)
 
   const activeSubjects: string[] = isGeneral ? generalSubjects : subjects
+
+  // CBT 에서 시험지(공법·민사법·형사법)의 모든 과목을 골랐으면 그 시험지 문항 수가 기본이다.
+  // 민사법 70, 공법·형사법 40, 둘 이상이면 합. 일부 과목만 골랐으면 정하지 않는다
+  const paperSize = useMemo(() => {
+    if (mode !== 'cbt' || isGeneral) return null
+    const full = SUBJECT_GROUPS.filter((g) => g.subjects.every((s) => subjects.includes(s)))
+    if (full.length === 0 || SUBJECT_GROUPS.some((g) => g.subjects.some((s) => subjects.includes(s)) && !full.includes(g))) return null
+    return full.reduce((sum, g) => sum + (g.label === '민사법' ? 70 : 40), 0)
+  }, [mode, isGeneral, subjects])
+  // 시험지가 바뀔 때만 맞춘다 — 그 뒤에 직접 고른 문항 수는 그대로 둔다
+  useEffect(() => {
+    if (paperSize !== null) setCount(paperSize)
+  }, [paperSize])
+  const countOptions: number[] =
+    paperSize !== null && !(COUNT_OPTIONS as readonly number[]).includes(paperSize)
+      ? [...COUNT_OPTIONS, paperSize].sort((a, b) => a - b)
+      : [...COUNT_OPTIONS]
+  const minutesFor = (n: number) => DEFAULT_TIME[n] ?? Math.ceil(n * 1.7)
 
   const generalSubjectOptions = useMemo(() => {
     return Array.from(new Set(questions.map((q) => q.subject as string))).sort((a, b) => a.localeCompare(b))
@@ -356,7 +374,7 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
       const minutes = Math.ceil(filtered.length * 1.7)
       onStart(mode === 'study' ? sortForStudy(filtered) : orderAsPaper(filtered), useTimer ? minutes * 60 : null)
     } else {
-      const minutes = DEFAULT_TIME[count] ?? 60
+      const minutes = minutesFor(count)
       if (mode === 'cbt') {
         onStart(composePaper(filtered, count), useTimer ? minutes * 60 : null)
       } else {
@@ -595,7 +613,7 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
         )}
         {!allQuestions && (
           <div className="grid grid-cols-4 gap-2">
-            {COUNT_OPTIONS.map((n) => (
+            {countOptions.map((n) => (
               <button
                 key={n}
                 onClick={() => setCount(n)}
@@ -606,7 +624,7 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
                 }`}
               >
                 {n}문항
-                <div className="text-xs opacity-70 font-normal">{DEFAULT_TIME[n]}분</div>
+                <div className="text-xs opacity-70 font-normal">{minutesFor(n)}분</div>
               </button>
             ))}
           </div>
@@ -629,7 +647,7 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
               className="accent-[oklch(0.65_0.2_290)] w-4 h-4"
             />
             <span className="text-sm text-foreground">
-              타이머 사용 ({allQuestions ? Math.ceil(filtered.length * 1.7) : DEFAULT_TIME[count]}분)
+              타이머 사용 ({allQuestions ? Math.ceil(filtered.length * 1.7) : minutesFor(count)}분)
             </span>
           </label>
         </div>
