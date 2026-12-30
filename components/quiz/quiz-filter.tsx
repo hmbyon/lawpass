@@ -368,6 +368,9 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
 
   // CBT 는 시험지 한 부를 구성한다. 문제 수만큼을 고른 범위의 과목·단원 출제 비율대로 뽑고
   // (한 회차만 고르면 그 회차의 실제 비율), 시험지 순서로 늘어놓는다. 선학습은 종전 그대로
+  // 모의고사가 섞인 시험지는 변호사시험 전 회차의 출제 비율을 기준으로 구성한다(composePaper 설명 참고)
+  const referencePool = useMemo(() => questions.filter((q) => q.examType === '변호사시험'), [questions])
+
   function handleStart() {
     if (filtered.length === 0) return
     if (allQuestions) {
@@ -376,7 +379,7 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
     } else {
       const minutes = minutesFor(count)
       if (mode === 'cbt') {
-        onStart(composePaper(filtered, count), useTimer ? minutes * 60 : null)
+        onStart(composePaper(filtered, count, Math.random, referencePool), useTimer ? minutes * 60 : null)
       } else {
         const shuffled = [...filtered].sort(() => Math.random() - 0.5)
         onStart(sortForStudy(shuffled.slice(0, count)), useTimer ? minutes * 60 : null)
