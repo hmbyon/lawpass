@@ -5,7 +5,7 @@ import { FilterChips } from '@/components/filter-chips'
 import { getAppMode } from '@/lib/appMode'
 import { getSourceLabel } from '@/lib/sourceLabels'
 import { getSolvedCounts } from '@/lib/store'
-import { examMonthOf, examMonthLabel, examMonthValue, EXAM_MONTH_OPTIONS, type ExamMonthLabel } from '@/lib/questionSource'
+import { examMonthOf, examMonthLabel, examMonthValue, EXAM_MONTH_OPTIONS, sortByOriginalExamOrder, type ExamMonthLabel } from '@/lib/questionSource'
 import type { Question, Subject, ExamType } from '@/lib/types'
 
 const SUBJECTS: Subject[] = ['민법', '민사소송법', '상법', '형법', '형사소송법', '헌법', '행정법']
@@ -346,16 +346,21 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
     )
   }
 
+  // CBT 실전에서 6·8·10모 한 회차만 풀 때는 시험지 번호 순서로 낸다. 그 밖에는 기존 그대로
+  function orderForCbt(list: Question[]): Question[] {
+    return (mode === 'cbt' && sortByOriginalExamOrder(list)) || list
+  }
+
   function handleStart() {
     if (filtered.length === 0) return
     if (allQuestions) {
       const minutes = Math.ceil(filtered.length * 1.7)
-      onStart(mode === 'study' ? sortForStudy(filtered) : filtered, useTimer ? minutes * 60 : null)
+      onStart(mode === 'study' ? sortForStudy(filtered) : orderForCbt(filtered), useTimer ? minutes * 60 : null)
     } else {
       const shuffled = [...filtered].sort(() => Math.random() - 0.5)
       const selected = shuffled.slice(0, count)
       const minutes = DEFAULT_TIME[count] ?? 60
-      onStart(mode === 'study' ? sortForStudy(selected) : selected, useTimer ? minutes * 60 : null)
+      onStart(mode === 'study' ? sortForStudy(selected) : orderForCbt(selected), useTimer ? minutes * 60 : null)
     }
   }
 

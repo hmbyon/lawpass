@@ -144,3 +144,31 @@ export function groupBySource(questions: Question[], all: Question[] = questions
     questions: [...list].sort((a, b) => Number(a.no) - Number(b.no)),
   }))
 }
+
+/**
+ * 시험지 순서대로 늘어놓는다. 모의고사 6·8·10모 한 회차의 문제만 담긴 목록일 때만 순서를 돌려주고,
+ * 그 밖에는 null 이다.
+ *
+ * `no` 가 원래 시험지 번호인 데이터는 6·8·10모뿐이다(공법·민사·형사 각 1~40/1~70 이 빠짐·중복 없이 붙는다).
+ * 변호사시험과 옛 모의고사의 `no` 는 단원별 교재에서 매긴 번호라 시험지 번호가 아니므로 여기서 다루지 않는다
+ * — 번호가 없는 것을 있는 척 정렬하면 시험지 순서처럼 보이는 엉뚱한 순서가 나온다.
+ * 한 회차 안에서 여러 시험지(공법·민사·형사)가 섞이면 공법 → 민사 → 형사 순으로 붙인다
+ */
+const PAPER_RANK: Record<string, number> = {
+  헌법: 0, 행정법: 0,
+  민법: 1, 상법: 1, 민사소송법: 1,
+  형법: 2, 형사소송법: 2,
+}
+
+export function sortByOriginalExamOrder(list: Question[]): Question[] | null {
+  if (list.length === 0) return null
+  const first = list[0]
+  const month = examMonthOf(first.sourceFile)
+  if (first.examType !== '모의고사' || month === null) return null
+  const sameExam = list.every(
+    (q) => q.examType === '모의고사' && q.year === first.year && examMonthOf(q.sourceFile) === month,
+  )
+  if (!sameExam) return null
+  const rank = (q: Question) => PAPER_RANK[q.subject] ?? 3
+  return [...list].sort((a, b) => rank(a) - rank(b) || a.no - b.no)
+}
