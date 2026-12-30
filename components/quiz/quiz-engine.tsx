@@ -11,6 +11,8 @@ import { QuestionImages } from '@/components/question-images'
 import { DrawLayer, useDrawBoard } from '@/components/quiz/draw-layer'
 import { DrawingPad, useDockedPad } from '@/components/drawing-pad'
 import { SubItemList } from '@/components/quiz/sub-item-list'
+import { PaperExam, type PaperLabel } from '@/components/quiz/paper-exam'
+import { sortByOriginalExamOrder, examPaperLabel, examMonthOf, examMonthLabel, barExamRound } from '@/lib/questionSource'
 import { WrongNoteDetailModal } from '@/components/wrong-note-detail'
 import { getAppMode } from '@/lib/appMode'
 import { confusionLabels, confusedKind } from '@/lib/subChoices'
@@ -281,43 +283,58 @@ export function QuizEngine({
     setUnansweredWarning(false)
   }
 
-  function setAnswer(val: string) {
+  // idx 를 안 주면 지금 보는 문제. 시험지 화면은 한 화면에 여러 문제라 문제를 지정해 부른다
+  function setAnswer(val: string, idx: number = current) {
     setItems((prev) => {
       const next = [...prev]
-      next[current] = {
-        ...next[current],
-        userAnswer: toggleSelection(next[current].userAnswer, val, isMultiAnswer(next[current].question.answer)),
+      next[idx] = {
+        ...next[idx],
+        userAnswer: toggleSelection(next[idx].userAnswer, val, isMultiAnswer(next[idx].question.answer)),
       }
       return next
     })
+    setCurrent(idx)
     setUnansweredWarning(false)
   }
 
-  function setStatus(val: QuestionStatus) {
+  function setStatus(val: QuestionStatus, idx: number = current) {
     setItems((prev) => {
       const next = [...prev]
-      const off = next[current].status === val
-      next[current] = {
-        ...next[current],
+      const off = next[idx].status === val
+      next[idx] = {
+        ...next[idx],
         status: off ? null : val,
         // 표시를 끄면 같이 고른 선지도 비운다. 헷갈림↔찍음으로 바꿀 때는 그대로 둔다
-        confusedWith: off ? [] : next[current].confusedWith,
+        confusedWith: off ? [] : next[idx].confusedWith,
       }
+      return next
+    })
+    setCurrent(idx)
+  }
+
+  function toggleConfused(label: string, idx: number = current) {
+    setItems((prev) => {
+      const next = [...prev]
+      const cur = next[idx].confusedWith
+      const picked = cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label]
+      // 칩이 늘어선 순서(①②③… 또는 ㄱㄴㄷ…)로 둔다 — 고른 순서가 아니라 보기 좋은 순서로 남긴다
+      const order = confusionLabels(next[idx].question).labels
+      picked.sort((a, b) => order.indexOf(a) - order.indexOf(b))
+      next[idx] = { ...next[idx], confusedWith: picked }
       return next
     })
   }
 
-  function toggleConfused(label: string) {
+  // 정답 없음 칸. 한 문제 화면과 시험지 화면이 같이 쓴다
+  function toggleNoAnswer(idx: number) {
     setItems((prev) => {
       const next = [...prev]
-      const cur = next[current].confusedWith
-      const picked = cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label]
-      // 칩이 늘어선 순서(①②③… 또는 ㄱㄴㄷ…)로 둔다 — 고른 순서가 아니라 보기 좋은 순서로 남긴다
-      const order = confusionLabels(next[current].question).labels
-      picked.sort((a, b) => order.indexOf(a) - order.indexOf(b))
-      next[current] = { ...next[current], confusedWith: picked }
+      const on = next[idx].userAnswer?.trim() === NO_ANSWER
+      next[idx] = { ...next[idx], userAnswer: on ? null : NO_ANSWER }
       return next
     })
+    setCurrent(idx)
+    setUnansweredWarning(false)
   }
 
   // 나가기 (임시저장)
@@ -384,6 +401,16 @@ export function QuizEngine({
     [padOn, q.id, padSavedAt]
   )
 
+  // 한 회차만 시험지 순서로 담긴 CBT 는 실제 시험지처럼 2단으로 이어서 보여 준다.
+  // 이어 풀기로 불러온 옛 세션처럼 순서가 시험지 순서가 아니면 기존 한 문제씩 화면을 쓴다
+  const paperLabels = useMemo<PaperLabel[] | null>(() => {
+    if (mode !== 'cbt' || questions.length === 0) return null
+    const sorted = sortByOriginalExamOrder(questions)
+    if (!sorted || sorted.some((sq, i) => sq.id !== questions[i].id)) return null
+    const labels = questions.map(examPaperLabel)
+    return labels.every((l) => l !== null) ? (labels as PaperLabel[]) : null
+  }, [mode, questions])
+
   if (analyzing) {
     return (
       <div className="flex flex-col items-center justify-center py-20 space-y-4">
@@ -421,6 +448,35 @@ export function QuizEngine({
   const answeredCount = items.filter((i) => i.userAnswer !== null).length
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
   const isTimeCritical = timeLeft !== null && timeLeft < 300
+
+  if (paperLabels) {
+    const q0 = questions[0]
+    const month = examMonthOf(q0.sourceFile)
+    const round = barExamRound(q0.year)
+    const title =
+      q0.examType === '변호사시험'
+        ? `${round ? `제${round}회 ` : ''}변호사시험 ${q0.year}`
+        : `${q0.year} ${month ? examMonthLabel(month) : '모의고사'}`
+    return (
+      <PaperExam
+        items={items}
+        labels={paperLabels}
+        board={board}
+        boardKey={sid}
+        title={title}
+        timeLeft={timeLeft}
+        isTimeCritical={isTimeCritical}
+        unansweredWarning={unansweredWarning}
+        unansweredCount={unansweredCount}
+        onAnswer={(idx, label) => setAnswer(label, idx)}
+        onNoAnswer={toggleNoAnswer}
+        onStatus={(idx, s) => setStatus(s, idx)}
+        onToggleConfused={(idx, label) => toggleConfused(label, idx)}
+        onSubmit={handleSubmit}
+        onExit={handleExit}
+      />
+    )
+  }
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto" style={padShiftStyle}>

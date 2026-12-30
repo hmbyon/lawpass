@@ -1,5 +1,5 @@
 import type { Question } from './types'
-import { examPaperPosition } from './examPaperOrder'
+import { examPaperPosition, EXAM_PAPER_NAMES, type ExamPaperName } from './examPaperOrder'
 
 /**
  * 문제가 어느 시험에서 나온 것인지 한 줄로 적는다.
@@ -182,4 +182,20 @@ export function sortByOriginalExamOrder(list: Question[]): Question[] | null {
   if (!sameExam) return null
   const rank = (q: Question) => PAPER_RANK[q.subject] ?? 3
   return [...list].sort((a, b) => rank(a) - rank(b) || a.no - b.no)
+}
+
+/**
+ * 시험지에 적힌 대로의 소속 시험지와 문제 번호(문 N.). 모르면 null.
+ * sortByOriginalExamOrder 와 같은 근거를 쓴다 — 변시는 번호표, 6·8·10모는 no 그대로
+ */
+export function examPaperLabel(q: Question): { paper: ExamPaperName; no: number } | null {
+  if (q.examType === '변호사시험') {
+    const pos = examPaperPosition(q)
+    return pos ? { paper: pos.paper, no: pos.no } : null
+  }
+  if (q.examType === '모의고사' && examMonthOf(q.sourceFile) !== null) {
+    const rank = PAPER_RANK[q.subject]
+    return rank === undefined ? null : { paper: EXAM_PAPER_NAMES[rank], no: q.no }
+  }
+  return null
 }
