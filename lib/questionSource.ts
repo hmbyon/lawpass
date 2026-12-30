@@ -1,4 +1,5 @@
 import type { Question } from './types'
+import { examPaperPosition } from './examPaperOrder'
 
 /**
  * 문제가 어느 시험에서 나온 것인지 한 줄로 적는다.
@@ -146,12 +147,14 @@ export function groupBySource(questions: Question[], all: Question[] = questions
 }
 
 /**
- * 시험지 순서대로 늘어놓는다. 모의고사 6·8·10모 한 회차의 문제만 담긴 목록일 때만 순서를 돌려주고,
+ * 시험지 순서대로 늘어놓는다. 한 회차의 문제만 담긴 목록이고 시험지 번호를 알 때만 순서를 돌려주고,
  * 그 밖에는 null 이다.
  *
- * `no` 가 원래 시험지 번호인 데이터는 6·8·10모뿐이다(공법·민사·형사 각 1~40/1~70 이 빠짐·중복 없이 붙는다).
- * 변호사시험과 옛 모의고사의 `no` 는 단원별 교재에서 매긴 번호라 시험지 번호가 아니므로 여기서 다루지 않는다
- * — 번호가 없는 것을 있는 척 정렬하면 시험지 순서처럼 보이는 엉뚱한 순서가 나온다.
+ * - 모의고사 6·8·10모: `no` 가 원래 시험지 번호다(공법·민사·형사 각 1~40/1~70 이 빠짐·중복 없이 붙는다)
+ * - 변호사시험: `no` 는 단원별 교재 번호라 시험지 번호가 아니다. examPaperOrder 번호표에 있는 회차(13~15회)만
+ *   번호표대로 정렬한다. 번호표에 없는 문제가 하나라도 섞이면 null — 있는 척 정렬하면 엉뚱한 순서가 된다
+ * - 옛 모의고사: 번호가 시험지 번호가 아니므로 다루지 않는다
+ *
  * 한 회차 안에서 여러 시험지(공법·민사·형사)가 섞이면 공법 → 민사 → 형사 순으로 붙인다
  */
 const PAPER_RANK: Record<string, number> = {
@@ -163,6 +166,14 @@ const PAPER_RANK: Record<string, number> = {
 export function sortByOriginalExamOrder(list: Question[]): Question[] | null {
   if (list.length === 0) return null
   const first = list[0]
+  if (first.examType === '변호사시험') {
+    if (!list.every((q) => q.examType === '변호사시험' && q.year === first.year)) return null
+    const keyed = list.map((q) => ({ q, pos: examPaperPosition(q) }))
+    if (keyed.some((k) => !k.pos)) return null
+    return keyed
+      .sort((a, b) => a.pos!.paperIndex - b.pos!.paperIndex || a.pos!.no - b.pos!.no)
+      .map((k) => k.q)
+  }
   const month = examMonthOf(first.sourceFile)
   if (first.examType !== '모의고사' || month === null) return null
   const sameExam = list.every(
