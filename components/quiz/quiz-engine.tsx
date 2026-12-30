@@ -12,7 +12,7 @@ import { DrawLayer, useDrawBoard } from '@/components/quiz/draw-layer'
 import { DrawingPad, useDockedPad } from '@/components/drawing-pad'
 import { SubItemList } from '@/components/quiz/sub-item-list'
 import { PaperExam, type PaperLabel } from '@/components/quiz/paper-exam'
-import { sortByOriginalExamOrder, examPaperLabel, examMonthOf, examMonthLabel, barExamRound } from '@/lib/questionSource'
+import { sortByOriginalExamOrder, examPaperLabels, examMonthOf, examMonthLabel, barExamRound } from '@/lib/questionSource'
 import { WrongNoteDetailModal } from '@/components/wrong-note-detail'
 import { getAppMode } from '@/lib/appMode'
 import { confusionLabels, confusedKind } from '@/lib/subChoices'
@@ -401,15 +401,12 @@ export function QuizEngine({
     [padOn, q.id, padSavedAt]
   )
 
-  // 한 회차만 시험지 순서로 담긴 CBT 는 실제 시험지처럼 2단으로 이어서 보여 준다.
-  // 이어 풀기로 불러온 옛 세션처럼 순서가 시험지 순서가 아니면 기존 한 문제씩 화면을 쓴다
-  const paperLabels = useMemo<PaperLabel[] | null>(() => {
-    if (mode !== 'cbt' || questions.length === 0) return null
-    const sorted = sortByOriginalExamOrder(questions)
-    if (!sorted || sorted.some((sq, i) => sq.id !== questions[i].id)) return null
-    const labels = questions.map(examPaperLabel)
-    return labels.every((l) => l !== null) ? (labels as PaperLabel[]) : null
-  }, [mode, questions])
+  // CBT 는 실제 시험지처럼 2단 쪽 화면으로 이어서 푼다(한 문제씩 보는 화면은 선학습이 쓴다).
+  // 한 회차를 시험지 순서 그대로 푸는 경우는 시험지 번호, 여러 회차를 섞어 구성한 경우는 시험지마다 1번부터 매긴다
+  const paperLabels = useMemo<PaperLabel[] | null>(
+    () => (mode === 'cbt' && questions.length > 0 ? examPaperLabels(questions) : null),
+    [mode, questions]
+  )
 
   if (analyzing) {
     return (
@@ -453,8 +450,12 @@ export function QuizEngine({
     const q0 = questions[0]
     const month = examMonthOf(q0.sourceFile)
     const round = barExamRound(q0.year)
-    const title =
-      q0.examType === '변호사시험'
+    // 한 회차 그대로(시험지 번호순)면 회차 이름, 여러 회차를 섞어 구성했으면 문항 수로 부른다
+    const sortedOriginal = sortByOriginalExamOrder(questions)
+    const isOneExam = !!sortedOriginal && sortedOriginal.every((sq, i) => sq.id === questions[i].id)
+    const title = !isOneExam
+      ? `구성 시험지 · ${questions.length}문항`
+      : q0.examType === '변호사시험'
         ? `${round ? `제${round}회 ` : ''}변호사시험 ${q0.year}`
         : `${q0.year} ${month ? examMonthLabel(month) : '모의고사'}`
     return (

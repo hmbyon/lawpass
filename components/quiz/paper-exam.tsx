@@ -1,7 +1,6 @@
 'use client'
 
 import type { Question, QuestionStatus } from '@/lib/types'
-import type { ExamPaperName } from '@/lib/examPaperOrder'
 import { PassageTable } from '@/components/passage-table'
 import { QuestionImages } from '@/components/question-images'
 import { DrawLayer, type DrawBoard } from '@/components/quiz/draw-layer'
@@ -20,7 +19,8 @@ export interface PaperItem {
 }
 
 export interface PaperLabel {
-  paper: ExamPaperName
+  /** 공법·민사법·형사법. 법학 과목이 아니면 과목 이름 */
+  paper: string
   no: number
 }
 

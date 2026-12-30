@@ -5,7 +5,8 @@ import { FilterChips } from '@/components/filter-chips'
 import { getAppMode } from '@/lib/appMode'
 import { getSourceLabel } from '@/lib/sourceLabels'
 import { getSolvedCounts } from '@/lib/store'
-import { examMonthOf, examMonthLabel, examMonthValue, EXAM_MONTH_OPTIONS, sortByOriginalExamOrder, type ExamMonthLabel } from '@/lib/questionSource'
+import { examMonthOf, examMonthLabel, examMonthValue, EXAM_MONTH_OPTIONS, orderAsPaper, type ExamMonthLabel } from '@/lib/questionSource'
+import { composePaper } from '@/lib/composePaper'
 import type { Question, Subject, ExamType } from '@/lib/types'
 
 const SUBJECTS: Subject[] = ['민법', '민사소송법', '상법', '형법', '형사소송법', '헌법', '행정법']
@@ -83,7 +84,8 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
   const [examMonths, setExamMonths] = useState<ExamMonthLabel[]>([])
   const [years, setYears] = useState<string[]>([])
   const [units, setUnits] = useState<string[]>([])
-  const [count, setCount] = useState<number>(20)
+  // CBT 는 시험지 한 부(민사법 70문제)가 기본이다
+  const [count, setCount] = useState<number>(mode === 'cbt' ? 70 : 20)
   const [useTimer, setUseTimer] = useState(mode === 'cbt')
   const [allQuestions, setAllQuestions] = useState(false)
   // 풀어 본 문제(채점된 적 있는 문제)를 빼고 안 푼 문제만 낸다. 회독이 풀어 본 문제에만 쌓이는 걸 막으려는 것이다
@@ -346,21 +348,21 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
     )
   }
 
-  // CBT 실전에서 6·8·10모 한 회차만 풀 때는 시험지 번호 순서로 낸다. 그 밖에는 기존 그대로
-  function orderForCbt(list: Question[]): Question[] {
-    return (mode === 'cbt' && sortByOriginalExamOrder(list)) || list
-  }
-
+  // CBT 는 시험지 한 부를 구성한다. 문제 수만큼을 고른 범위의 과목·단원 출제 비율대로 뽑고
+  // (한 회차만 고르면 그 회차의 실제 비율), 시험지 순서로 늘어놓는다. 선학습은 종전 그대로
   function handleStart() {
     if (filtered.length === 0) return
     if (allQuestions) {
       const minutes = Math.ceil(filtered.length * 1.7)
-      onStart(mode === 'study' ? sortForStudy(filtered) : orderForCbt(filtered), useTimer ? minutes * 60 : null)
+      onStart(mode === 'study' ? sortForStudy(filtered) : orderAsPaper(filtered), useTimer ? minutes * 60 : null)
     } else {
-      const shuffled = [...filtered].sort(() => Math.random() - 0.5)
-      const selected = shuffled.slice(0, count)
       const minutes = DEFAULT_TIME[count] ?? 60
-      onStart(mode === 'study' ? sortForStudy(selected) : orderForCbt(selected), useTimer ? minutes * 60 : null)
+      if (mode === 'cbt') {
+        onStart(composePaper(filtered, count), useTimer ? minutes * 60 : null)
+      } else {
+        const shuffled = [...filtered].sort(() => Math.random() - 0.5)
+        onStart(sortForStudy(shuffled.slice(0, count)), useTimer ? minutes * 60 : null)
+      }
     }
   }
 
@@ -586,6 +588,11 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
             <span className="text-xs text-foreground">전문제 풀기</span>
           </label>
         </div>
+        {mode === 'cbt' && !allQuestions && (
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            고른 회차·과목·단원에서 실제 출제 비율대로 시험지를 구성해요. 한 회차만 고르면 그 시험지 번호 순서 그대로 나옵니다.
+          </p>
+        )}
         {!allQuestions && (
           <div className="grid grid-cols-4 gap-2">
             {COUNT_OPTIONS.map((n) => (

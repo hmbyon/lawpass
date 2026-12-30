@@ -199,3 +199,64 @@ export function examPaperLabel(q: Question): { paper: ExamPaperName; no: number 
   }
   return null
 }
+
+// ───────── 시험지 구성·표시 ─────────
+
+const SUBJECT_RANK: Record<string, number> = {
+  헌법: 0, 행정법: 1,
+  // 민사법은 14·15회(2025·2026) 순서인 민법 → 민사소송법 → 상법을 따른다
+  민법: 2, 민사소송법: 3, 상법: 4,
+  형법: 5, 형사소송법: 6,
+}
+
+/** 과목이 속한 시험지 이름(공법·민사법·형사법). 법학 과목이 아니면 과목 이름 그대로 */
+export function paperGroupName(subject: string): string {
+  const rank = PAPER_RANK[subject]
+  return rank === undefined ? subject : EXAM_PAPER_NAMES[rank]
+}
+
+/**
+ * 시험지 순서로 늘어놓는다. 한 회차의 문제만 있으면 실제 시험지 번호순, 그 밖에는
+ * 공법 → 민사법 → 형사법, 과목은 헌법 → 행정법 → 민법 → 민사소송법 → 상법 → 형법 → 형사소송법.
+ * 과목 안은 섞는다 — 실제 시험지도 한 과목 안에서 단원이 번호순으로 정렬돼 있지 않다
+ */
+export function orderAsPaper(list: Question[], rng: () => number = Math.random): Question[] {
+  const original = sortByOriginalExamOrder(list)
+  if (original) return original
+  return list
+    .map((q) => ({ q, r: rng() }))
+    .sort(
+      (a, b) =>
+        (PAPER_RANK[a.q.subject] ?? 3) - (PAPER_RANK[b.q.subject] ?? 3) ||
+        (SUBJECT_RANK[a.q.subject] ?? 99) - (SUBJECT_RANK[b.q.subject] ?? 99) ||
+        a.q.subject.localeCompare(b.q.subject) ||
+        a.r - b.r,
+    )
+    .map((x) => x.q)
+}
+
+/**
+ * 시험지 화면에 붙일 '문 N.' 번호표. 한 회차를 시험지 순서 그대로 푸는 경우는 시험지 번호를 쓰고,
+ * 그 밖에는 시험지(공법·민사법·형사법)마다 1번부터 새로 매긴다.
+ * 시험지가 뒤섞인 순서(옛 임시저장 등)면 쪽마다 제목이 끊기지 않게 한 시험지로 묶는다
+ */
+export function examPaperLabels(list: Question[]): { paper: string; no: number }[] {
+  const sorted = sortByOriginalExamOrder(list)
+  if (sorted && sorted.every((q, i) => q.id === list[i].id)) {
+    const labels = list.map(examPaperLabel)
+    if (labels.every((l) => l !== null)) return labels as { paper: string; no: number }[]
+  }
+  const groups = list.map((q) => paperGroupName(q.subject))
+  const seen = new Set<string>()
+  let contiguous = true
+  groups.forEach((g, i) => {
+    if (i > 0 && g !== groups[i - 1] && seen.has(g)) contiguous = false
+    seen.add(g)
+  })
+  if (!contiguous) return list.map((_, i) => ({ paper: '시험지', no: i + 1 }))
+  const counters: Record<string, number> = {}
+  return groups.map((g) => {
+    counters[g] = (counters[g] ?? 0) + 1
+    return { paper: g, no: counters[g] }
+  })
+}
