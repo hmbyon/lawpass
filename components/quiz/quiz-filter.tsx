@@ -20,12 +20,20 @@ const DEFAULT_TIME: Record<number, number> = {
   70: 120,
 }
 
-// 변호사시험 1회 시행연도부터 현재까지 (내림차순). 과목 미선택이어도 항상 전체가 보인다
+// 변호사시험 1회 시행연도
 const FIRST_EXAM_YEAR = 2012
-const ALL_YEARS: string[] = Array.from(
-  { length: new Date().getFullYear() - FIRST_EXAM_YEAR + 1 },
-  (_, i) => String(new Date().getFullYear() - i)
-)
+
+// 1회부터 "올라와 있는 문제 중 가장 최근 연도"까지(내림차순). 과목 미선택이어도 항상 전체가 보인다.
+// 달력의 올해까지로 잡으면 해가 바뀌자마자 문제가 없는 연도 버튼이 생기고 "최근 N개년"도 한 칸 밀린다.
+// 올해보다 큰 연도는 잘못 읽힌 값이라 세지 않는다
+function examYearOptions(questions: Question[]): string[] {
+  const thisYear = new Date().getFullYear()
+  const latest = questions.reduce((max, q) => {
+    const y = Number(q.year)
+    return y > max && y <= thisYear ? y : max
+  }, FIRST_EXAM_YEAR - 1)
+  return Array.from({ length: latest - FIRST_EXAM_YEAR + 1 }, (_, i) => String(latest - i))
+}
 
 const SUBJECT_GROUPS = [
   { label: '민사법', subjects: ['민법', '민사소송법', '상법'] as Subject[] },
@@ -136,7 +144,9 @@ export function QuizFilter({ questions: incomingQuestions, mode, onStart }: Quiz
       .sort((a, b) => Number(b) - Number(a))
   }, [questions])
 
-  const yearOptions = isGeneral ? generalAvailableYears : ALL_YEARS
+  const allExamYears = useMemo(() => examYearOptions(incomingQuestions), [incomingQuestions])
+
+  const yearOptions = isGeneral ? generalAvailableYears : allExamYears
 
   // 하이라이트(연보라)는 "선택된 과목에 실제로 존재하는 데이터" 기준으로만 켠다.
   // 과목 미선택이면 빈 배열이므로 시험유형/연도/범위가 모두 회색으로 표시된다
