@@ -2,6 +2,7 @@ import { db } from '@/lib/firebase'
 import { doc, setDoc, getDoc, getDocs, deleteDoc, collection } from 'firebase/firestore'
 import { getForeignDrawings, saveForeignDrawings, getSolvedCounts, saveSolvedCounts,
   getQuestions, saveQuestions,
+  listChoiceMemoRecords, writeChoiceMemoRecords,
   getWrongNotes, saveWrongNotes,
   getApiKey, setApiKey,
   getSavedStudySessions, saveSavedStudySessions, clearAllSavedStudySessions,
@@ -16,6 +17,7 @@ import {
   listHighlightRecords, mergeHighlightRecords, writeHighlightRecords,
   type HighlightRecord,
 } from '@/lib/highlights'
+import { mergeChoiceMemos, type ChoiceMemoRecord } from '@/lib/choiceMemoMerge'
 import type { Question, WrongNote } from '@/lib/types'
 
 // Firestore 문서 하나의 한도는 1MiB다. 문제 목록은 지문·선지별 해설 원문까지 담아
@@ -41,7 +43,7 @@ function syncLog(...args: unknown[]) {
   console.log('[sync]', ...args)
 }
 
-type ListName = 'questions' | 'wrongNotes' | 'studySessions' | 'quizSession' | 'highlights' | 'foreignDrawings' | 'solved'
+type ListName = 'questions' | 'wrongNotes' | 'studySessions' | 'quizSession' | 'highlights' | 'foreignDrawings' | 'solved' | 'choiceMemos'
 
 export function byteLength(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).length
@@ -313,6 +315,23 @@ export function syncSolved(userId: string): Promise<void> {
     if ((remote === null && merged.length === 0) || (!toRemote && remote !== null)) return
     await writeList<SolvedRecord>(userId, mode, 'solved', merged)
     syncLog('푼 문제 동기화', { 이기기: solvedToRecords(local).length, 받음: fromRemote.length, 합계: merged.length })
+  })
+}
+
+/**
+ * 선지·보기 메모를 기기 간에 맞춘다. 문제·라벨마다 나중에 고친 쪽을 남긴다.
+ * 읽기에 실패하면 던진다 — 모르는 채로 올리면 다른 기기의 메모를 덮을 수 있다
+ */
+export function syncChoiceMemos(userId: string): Promise<void> {
+  return enqueue(async () => {
+    const mode = getAppMode()
+    const remote = await readList<ChoiceMemoRecord>(userId, mode, 'choiceMemos')
+    const local = listChoiceMemoRecords()
+    const { merged, fromRemote, toRemote } = mergeChoiceMemos(local, remote)
+    if (fromRemote.length > 0) writeChoiceMemoRecords(fromRemote)
+    if ((remote === null && merged.length === 0) || (!toRemote && remote !== null)) return
+    await writeList<ChoiceMemoRecord>(userId, mode, 'choiceMemos', merged)
+    syncLog('선지 메모 동기화', { 이기기: local.length, 받음: fromRemote.length, 합계: merged.length })
   })
 }
 

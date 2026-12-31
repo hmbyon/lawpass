@@ -1,5 +1,6 @@
 'use client'
 
+import type { ChoiceMemoRecord } from '@/lib/choiceMemoMerge'
 import type { Question, QuestionDrawing, Subject, TableBlock, WrongNote } from './types'
 import { getAppMode } from './appMode'
 import { normalizePassage, isSameQuestionText, isSameQuestionLoose } from './passageMatch'
@@ -21,6 +22,8 @@ const BASE_KEYS = {
   // 선지 메모. 오답노트(WrongNote)와 따로 둔다 — 메모만 써도 오답노트에 항목이 생기면 안 된다.
   // 형태: { [questionId]: { [선지 라벨]: 메모 } }
   choiceMemos: 'lawpass_choice_memos',
+  // 선지 메모를 마지막으로 고친 시각(문제 id → 라벨 → ms). 기기 간 합치기에만 쓴다
+  choiceMemoStamps: 'lawpass_choice_memo_stamps',
   // 내 문제도 공유받은 문제집 문항도 아닌 문제(관리자 계정이 올려 둔 공유 문제)에 그린 그림.
   // 그런 문제는 내 저장소 어디에도 없어 그림을 붙일 자리가 없었다. 형태: { [questionId]: QuestionDrawing }
   foreignDrawings: 'lawpass_foreign_drawings',
@@ -1384,6 +1387,53 @@ export function saveChoiceMemoFor(questionId: string, label: string, memo: strin
   if (Object.keys(memos).length > 0) store[questionId] = memos
   else delete store[questionId]
   safeSet(modeKey(BASE_KEYS.choiceMemos), store)
+
+  // 지운 것도 시각을 남겨야 다른 기기의 옛 메모가 되살아나지 않는다
+  const stamps = getChoiceMemoStamps()
+  stamps[questionId] = { ...(stamps[questionId] ?? {}), [label]: Date.now() }
+  safeSet(modeKey(BASE_KEYS.choiceMemoStamps), stamps)
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(CHOICE_MEMOS_CHANGED_EVENT))
+}
+
+export const CHOICE_MEMOS_CHANGED_EVENT = 'lawpass:choice-memos-changed'
+
+function getChoiceMemoStamps(): Record<string, Record<string, number>> {
+  return safeGet<Record<string, Record<string, number>>>(modeKey(BASE_KEYS.choiceMemoStamps), {})
+}
+
+/** 동기화용: 이 기기의 모든 선지 메모(옛 오답노트 메모, 지운 표시 포함) */
+export function listChoiceMemoRecords(): ChoiceMemoRecord[] {
+  const byId = new Map<string, Record<string, string>>()
+  for (const n of getWrongNotes()) {
+    if (n.choiceMemos) byId.set(n.questionId, { ...n.choiceMemos })
+  }
+  for (const [id, memos] of Object.entries(getChoiceMemoStore())) byId.set(id, { ...(byId.get(id) ?? {}), ...memos })
+  const stamps = getChoiceMemoStamps()
+  for (const id of Object.keys(stamps)) if (!byId.has(id)) byId.set(id, {})
+
+  const out: ChoiceMemoRecord[] = []
+  for (const [id, memos] of byId) {
+    const entries: ChoiceMemoRecord['memos'] = {}
+    for (const label of new Set([...Object.keys(memos), ...Object.keys(stamps[id] ?? {})])) {
+      entries[label] = { text: (memos[label] ?? '').trim() ? memos[label] : '', updatedAt: stamps[id]?.[label] ?? 0 }
+    }
+    if (Object.keys(entries).length > 0) out.push({ id, memos: entries })
+  }
+  return out
+}
+
+/** 동기화용: 다른 기기에서 받은 메모를 적는다. 지운 것은 빈 문자열로 남겨 옛 오답노트 메모가 비치지 않게 한다 */
+export function writeChoiceMemoRecords(records: ChoiceMemoRecord[]) {
+  const store = getChoiceMemoStore()
+  const stamps = getChoiceMemoStamps()
+  for (const r of records) {
+    for (const [label, e] of Object.entries(r.memos)) {
+      store[r.id] = { ...(store[r.id] ?? {}), [label]: e.text }
+      stamps[r.id] = { ...(stamps[r.id] ?? {}), [label]: e.updatedAt }
+    }
+  }
+  safeSet(modeKey(BASE_KEYS.choiceMemos), store)
+  safeSet(modeKey(BASE_KEYS.choiceMemoStamps), stamps)
 }
 
 // ── 문제별 그림판 ──
